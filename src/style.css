@@ -1,0 +1,218 @@
+/* style.css */
+
+:root {
+  --bg: #f4f5f7;
+  --panel: #ffffff;
+  --text: #1f2430;
+  --text-sub: #667085;
+  --border: #dfe3ea;
+  --accent: #4f6bed;
+  --accent-text: #ffffff;
+  --error: #c62828;
+
+  --high: #e5484d;
+  --medium: #f5a524;
+  --low: #3b9c6e;
+
+  --radius: 10px;
+  font-family: system-ui, -apple-system, "Segoe UI", "Hiragino Sans", "Yu Gothic UI", Meiryo, sans-serif;
+  color: var(--text);
+  background: var(--bg);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #15171c;
+    --panel: #1f2229;
+    --text: #e8eaf0;
+    --text-sub: #9aa3b2;
+    --border: #323744;
+    --accent: #7b92ff;
+    --accent-text: #11141a;
+    --error: #ff8a8a;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  line-height: 1.6;
+}
+
+.app {
+  max-width: 880px;
+  margin: 0 auto;
+  padding: 32px 16px 64px;
+}
+
+.app-header h1 {
+  margin: 0;
+  font-size: 1.9rem;
+}
+
+.app-subtitle {
+  margin: 4px 0 24px;
+  color: var(--text-sub);
+}
+
+.panel {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 20px;
+  margin-bottom: 20px;
+}
+
+.panel h2 {
+  margin: 0 0 16px;
+  font-size: 1.1rem;
+}
+
+.count {
+  color: var(--text-sub);
+  font-weight: normal;
+  font-size: 0.95rem;
+}
+
+/* ---- フォーム ---- */
+
+.task-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: flex-end;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.85rem;
+  color: var(--text-sub);
+}
+
+.field-title {
+  flex: 1 1 260px;
+}
+
+input,
+select,
+button {
+  font: inherit;
+}
+
+select {
+  min-width: 96px;
+}
+
+input,
+select {
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--text);
+}
+
+input:focus-visible,
+select:focus-visible,
+button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.btn-primary {
+  padding: 9px 22px;
+  border: none;
+  border-radius: 8px;
+  background: var(--accent);
+  color: var(--accent-text);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.btn-primary:hover {
+  opacity: 0.9;
+}
+
+.form-error {
+  margin: 12px 0 0;
+  color: var(--error);
+  font-size: 0.9rem;
+}
+
+/* ---- タスク一覧 ---- */
+
+.task-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+
+.task-item {
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-left-width: 5px;
+  border-radius: 8px;
+  background: var(--bg);
+}
+
+.task-item.priority-high {
+  border-left-color: var(--high);
+}
+.task-item.priority-medium {
+  border-left-color: var(--medium);
+}
+.task-item.priority-low {
+  border-left-color: var(--low);
+}
+
+.task-title {
+  margin: 0 0 6px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.task-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  font-size: 0.82rem;
+}
+
+.badge {
+  padding: 2px 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--panel);
+}
+
+.badge-status-doing {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.badge-status-done {
+  border-color: var(--low);
+  color: var(--low);
+}
+
+.task-due {
+  color: var(--text-sub);
+}
+
+.empty-message {
+  margin: 0;
+  color: var(--text-sub);
+}
+
+[hidden] {
+  display: none !important;
+}
