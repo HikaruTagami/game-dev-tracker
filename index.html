@@ -56,6 +56,50 @@
       </section>
     </main>
 
+    <!-- タスクの編集ダイアログ（<dialog> はHTML標準の部品。JavaScriptの showModal() で開く） -->
+    <dialog id="edit-dialog" class="edit-dialog" aria-labelledby="edit-dialog-title">
+      <form id="edit-form" class="edit-form" novalidate>
+        <h2 id="edit-dialog-title">タスクを編集</h2>
+
+        <label class="field">
+          <span>タイトル</span>
+          <input id="edit-title" name="title" type="text" maxlength="100" autocomplete="off" />
+        </label>
+
+        <div class="edit-grid">
+          <label class="field">
+            <span>カテゴリー</span>
+            <select id="edit-category" name="category"></select>
+          </label>
+
+          <label class="field">
+            <span>優先度</span>
+            <select id="edit-priority" name="priority"></select>
+          </label>
+
+          <label class="field">
+            <span>状態</span>
+            <select id="edit-status" name="status"></select>
+          </label>
+
+          <label class="field">
+            <span>期限</span>
+            <input id="edit-due" name="dueDate" type="date" />
+          </label>
+        </div>
+
+        <p id="edit-error" class="form-error" role="alert" hidden></p>
+
+        <div class="dialog-actions">
+          <button type="button" id="edit-cancel" class="btn-secondary">キャンセル</button>
+          <button type="submit" class="btn-primary">保存</button>
+        </div>
+      </form>
+    </dialog>
+
+    <!-- トースト通知（「追加しました」などの短いお知らせ）の表示場所 -->
+    <div id="toast-area" class="toast-area" role="status" aria-live="polite"></div>
+
     <script type="module" src="/src/main.js"></script>
   </body>
 </html>

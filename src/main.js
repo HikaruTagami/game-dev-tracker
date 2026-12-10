@@ -1,13 +1,42 @@
 // main.js
 // アプリの起動と、全体の組み立てを担当するファイルです。
-// 「フォームが送信されたら → データを更新 → 画面を描き直す」という流れをつなぎます。
+// 「操作を受け取る → データを更新 → 保存 → 画面を描き直す」という流れをつなぎます。
 
 import "./style.css";
-import { CATEGORIES, PRIORITIES, addTask, createTask, validateInput } from "./tasks.js";
-import { fillSelect, renderTaskList, showFormError } from "./ui.js";
+import {
+  CATEGORIES,
+  PRIORITIES,
+  STATUSES,
+  addTask,
+  createTask,
+  deleteTask,
+  findTaskIndex,
+  insertTaskAt,
+  toggleDone,
+  updateTask,
+  validateInput,
+} from "./tasks.js";
+import { STORAGE_KEY, loadTasks, saveTasks } from "./storage.js";
+import {
+  closeEditDialog,
+  fillSelect,
+  focusTaskAction,
+  openEditDialog,
+  readEditForm,
+  renderTaskList,
+  shake,
+  showEditError,
+  showFormError,
+  showToast,
+} from "./ui.js";
 
-// アプリが持っているタスクの一覧（今はページを再読み込みすると消えます。保存は第3週で対応）
-let tasks = [];
+// アプリが持っているタスクの一覧。起動したときに、保存されているデータを読み込みます。
+let tasks = loadTasks();
+
+// いま編集中のタスクの id（編集していないときは null）
+let editingId = null;
+
+// ---- 画面の部品を取得 ----
 
 const form = document.querySelector("#task-form");
 const titleInput = document.querySelector("#task-title");
@@ -15,12 +44,39 @@ const categorySelect = document.querySelector("#task-category");
 const prioritySelect = document.querySelector("#task-priority");
 const dueInput = document.querySelector("#task-due");
 
-// 選択肢をセットする。優先度の初期値は「中」にしておく。
+const list = document.querySelector("#task-list");
+
+const editDialog = document.querySelector("#edit-dialog");
+const editForm = document.querySelector("#edit-form");
+const editTitleInput = document.querySelector("#edit-title");
+const editCancelButton = document.querySelector("#edit-cancel");
+
+// ---- 選択肢のセット ----
+
 fillSelect(categorySelect, CATEGORIES);
 fillSelect(prioritySelect, PRIORITIES);
-prioritySelect.value = "medium";
+prioritySelect.value = "medium"; // 優先度の初期値は「中」
 
-// フォームが送信されたとき（追加ボタン or Enterキー）の処理
+fillSelect(document.querySelector("#edit-category"), CATEGORIES);
+fillSelect(document.querySelector("#edit-priority"), PRIORITIES);
+fillSelect(document.querySelector("#edit-status"), STATUSES);
+
+// ---- 共通の処理 ----
+
+// タスクの一覧を新しい内容に置き換えて、保存して、画面を描き直します。
+// 保存できたら true、できなかったら false を返します。
+function commit(nextTasks, flash) {
+  tasks = nextTasks;
+  const saved = saveTasks(tasks);
+  renderTaskList(tasks, flash);
+  if (!saved) {
+    showToast("保存できませんでした。ブラウザの設定を確認してください。");
+  }
+  return saved;
+}
+
+// ---- タスクの追加 ----
+
 form.addEventListener("submit", (event) => {
   event.preventDefault(); // ページの再読み込みを止める
 
@@ -34,13 +90,16 @@ form.addEventListener("submit", (event) => {
   const errorMessage = validateInput(input);
   if (errorMessage !== "") {
     showFormError(errorMessage);
+    shake(titleInput);
     titleInput.focus();
     return;
   }
 
   showFormError("");
-  tasks = addTask(tasks, createTask(input));
-  renderTaskList(tasks);
+  const task = createTask(input);
+  if (commit(addTask(tasks, task), { id: task.id, kind: "added" })) {
+    showToast("タスクを追加しました");
+  }
 
   // 次の入力に備えて、タイトルと期限だけを空にする
   titleInput.value = "";
@@ -48,5 +107,162 @@ form.addEventListener("submit", (event) => {
   titleInput.focus();
 });
 
-// 最初の表示
+// ---- 一覧の中の操作（完了チェック・状態の変更・編集・削除） ----
+// ボタンを1つずつ監視せず、一覧（ul）全体で操作を受け取ります（イベント委譲）。
+// こうしておくと、タスクが増えても、描き直しても、そのまま動きます。
+
+list.addEventListener("click", (event) => {
+  const button = event.target.closest("[data-action]");
+  const item = event.target.closest(".task-item");
+  if (!button || !item) {
+    return;
+  }
+
+  const id = item.dataset.id;
+  switch (button.dataset.action) {
+    case "toggle-done":
+      handleToggleDone(id);
+      break;
+    case "edit":
+      handleEdit(id);
+      break;
+    case "delete":
+      handleDelete(id);
+      break;
+  }
+});
+
+list.addEventListener("change", (event) => {
+  const select = event.target.closest('select[data-action="status"]');
+  const item = event.target.closest(".task-item");
+  if (!select || !item) {
+    return;
+  }
+  handleStatusChange(item.dataset.id, select.value);
+});
+
+// 完了⇔未完了の切り替え
+function handleToggleDone(id) {
+  const index = findTaskIndex(tasks, id);
+  if (index === -1) {
+    return;
+  }
+  const becameDone = tasks[index].status !== "done";
+  commit(toggleDone(tasks, id), becameDone ? { id, kind: "completed" } : {});
+  focusTaskAction(id, "toggle-done");
+}
+
+// 状態（未着手・作業中・完了）の変更
+function handleStatusChange(id, status) {
+  const index = findTaskIndex(tasks, id);
+  if (index === -1) {
+    return;
+  }
+  const becameDone = status === "done" && tasks[index].status !== "done";
+  commit(updateTask(tasks, id, { status }), becameDone ? { id, kind: "completed" } : {});
+  focusTaskAction(id, "status");
+}
+
+// 削除。確認ダイアログではなく、「元に戻す」ボタンつきのトーストで知らせます。
+// 元に戻せるのは、直前に削除した1件だけです。
+function handleDelete(id) {
+  const index = findTaskIndex(tasks, id);
+  if (index === -1) {
+    return;
+  }
+  const removed = tasks[index];
+
+  const saved = commit(deleteTask(tasks, id));
+  if (!saved) {
+    return;
+  }
+
+  showToast("タスクを削除しました", {
+    actionLabel: "元に戻す",
+    onAction: () => {
+      // 元の位置に差し込む
+      if (commit(insertTaskAt(tasks, removed, index), { id: removed.id, kind: "added" })) {
+        showToast("元に戻しました");
+      }
+    },
+  });
+}
+
+// ---- 編集ダイアログ ----
+
+function handleEdit(id) {
+  const index = findTaskIndex(tasks, id);
+  if (index === -1) {
+    return;
+  }
+  editingId = id;
+  openEditDialog(tasks[index]);
+}
+
+editForm.addEventListener("submit", (event) => {
+  event.preventDefault();
+  if (editingId === null) {
+    return;
+  }
+
+  const id = editingId;
+  const index = findTaskIndex(tasks, id);
+  if (index === -1) {
+    // 編集中に、別のタブで削除された場合など
+    closeEditDialog();
+    showToast("このタスクは見つかりませんでした");
+    return;
+  }
+
+  const input = readEditForm();
+  const errorMessage = validateInput(input);
+  if (errorMessage !== "") {
+    showEditError(errorMessage);
+    shake(editTitleInput);
+    editTitleInput.focus();
+    return;
+  }
+
+  const becameDone = input.status === "done" && tasks[index].status !== "done";
+  closeEditDialog();
+  if (commit(updateTask(tasks, id, input), becameDone ? { id, kind: "completed" } : {})) {
+    showToast("タスクを更新しました");
+  }
+  focusTaskAction(id, "edit");
+});
+
+editCancelButton.addEventListener("click", closeEditDialog);
+
+// どんな閉じ方（キャンセル・Escキー・保存）でも、編集中の印を消す
+editDialog.addEventListener("close", () => {
+  editingId = null;
+});
+
+// ダイアログの外側（暗い背景）を押したら閉じる。
+// 文字を選択しようとして、外でマウスを離しただけのときは閉じないよう、押し始めの場所も確認する。
+let pressStartedOnBackdrop = false;
+editDialog.addEventListener("pointerdown", (event) => {
+  pressStartedOnBackdrop = event.target === editDialog;
+});
+editDialog.addEventListener("click", (event) => {
+  if (event.target === editDialog && pressStartedOnBackdrop) {
+    closeEditDialog();
+  }
+});
+
+// ---- 別のタブで変更されたとき ----
+// 同じアプリを2つのタブで開いていても、片方の変更がもう片方に反映されるようにします。
+
+window.addEventListener("storage", (event) => {
+  if (event.key !== null && event.key !== STORAGE_KEY) {
+    return; // このアプリと関係ない保存データの変更は無視
+  }
+  tasks = loadTasks();
+  renderTaskList(tasks);
+  if (editingId !== null && findTaskIndex(tasks, editingId) === -1) {
+    closeEditDialog();
+  }
+});
+
+// ---- 最初の表示 ----
 renderTaskList(tasks);

@@ -4,6 +4,8 @@
 
 import { CATEGORIES, PRIORITIES, STATUSES, getLabel } from "./tasks.js";
 
+// ---- 部品づくりの小さな道具 ----
+
 // <select> に選択肢（<option>）を入れます。
 export function fillSelect(selectElement, options) {
   for (const option of options) {
@@ -14,12 +16,54 @@ export function fillSelect(selectElement, options) {
   }
 }
 
+const SVG_NS = "http://www.w3.org/2000/svg";
+
+// 完了チェックの「✓」マーク（SVG）を作ります。
+function createCheckIcon() {
+  const svg = document.createElementNS(SVG_NS, "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("aria-hidden", "true");
+  const path = document.createElementNS(SVG_NS, "path");
+  path.setAttribute("d", "M5 12.5l4.5 4.5L19 7.5");
+  svg.appendChild(path);
+  return svg;
+}
+
+// 一覧の中で使う、文字つきのボタンを作ります。
+// data-action は「このボタンは何をするか」の目印で、main.js がこれを見て処理を振り分けます。
+function createActionButton(action, text, label) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = `btn-text btn-${action}`;
+  button.dataset.action = action;
+  button.textContent = text;
+  button.setAttribute("aria-label", label);
+  return button;
+}
+
+// ---- タスク一覧 ----
+
 // タスク1件分の <li> 要素を作ります。
 // ユーザーが入力した文字は textContent で入れる（HTMLとして解釈されないので安全）。
 function createTaskElement(task) {
+  const isDone = task.status === "done";
+
   const item = document.createElement("li");
-  item.className = `task-item priority-${task.priority}`;
+  item.className = `task-item priority-${task.priority}${isDone ? " is-done" : ""}`;
   item.dataset.id = task.id;
+
+  // 完了チェック（丸いボタン）
+  const check = document.createElement("button");
+  check.type = "button";
+  check.className = "task-check";
+  check.dataset.action = "toggle-done";
+  check.setAttribute("aria-pressed", String(isDone));
+  check.setAttribute("aria-label", isDone ? `「${task.title}」を未完了に戻す` : `「${task.title}」を完了にする`);
+  check.appendChild(createCheckIcon());
+
+  // タイトルと、その下の情報（カテゴリー・優先度・状態・期限）
+  const body = document.createElement("div");
+  body.className = "task-body";
 
   const title = document.createElement("p");
   title.className = "task-title";
@@ -36,22 +80,37 @@ function createTaskElement(task) {
   priority.className = `badge badge-priority-${task.priority}`;
   priority.textContent = `優先度：${getLabel(PRIORITIES, task.priority)}`;
 
-  const status = document.createElement("span");
-  status.className = `badge badge-status-${task.status}`;
-  status.textContent = getLabel(STATUSES, task.status);
+  const status = document.createElement("select");
+  status.className = `status-select status-${task.status}`;
+  status.dataset.action = "status";
+  status.setAttribute("aria-label", `「${task.title}」の状態`);
+  fillSelect(status, STATUSES);
+  status.value = task.status;
 
   const due = document.createElement("span");
   due.className = "task-due";
   due.textContent = task.dueDate ? `期限：${task.dueDate}` : "期限：なし";
 
   meta.append(category, priority, status, due);
-  item.append(title, meta);
+  body.append(title, meta);
+
+  // 編集・削除ボタン
+  const actions = document.createElement("div");
+  actions.className = "task-actions";
+  actions.append(
+    createActionButton("edit", "編集", `「${task.title}」を編集`),
+    createActionButton("delete", "削除", `「${task.title}」を削除`),
+  );
+
+  item.append(check, body, actions);
   return item;
 }
 
 // タスク一覧を描き直します。
 // 一度リストを空にして、tasks の中身を全部作り直す、というシンプルな方式です。
-export function renderTaskList(tasks) {
+// flash には { id, kind } を渡すと、そのタスクだけに動き（アニメーション）をつけます。
+//   kind: "added"（追加されたとき）/ "completed"（完了にしたとき）
+export function renderTaskList(tasks, flash = {}) {
   const list = document.querySelector("#task-list");
   const emptyMessage = document.querySelector("#empty-message");
   const count = document.querySelector("#task-count");
@@ -59,16 +118,121 @@ export function renderTaskList(tasks) {
   list.replaceChildren(); // 中身を空にする
 
   for (const task of tasks) {
-    list.appendChild(createTaskElement(task));
+    const item = createTaskElement(task);
+    if (flash.id === task.id && flash.kind) {
+      item.classList.add(`flash-${flash.kind}`);
+    }
+    list.appendChild(item);
   }
 
   emptyMessage.hidden = tasks.length > 0; // タスクがあるときは「まだありません」を隠す
   count.textContent = tasks.length > 0 ? `（${tasks.length}件）` : "";
 }
 
+// 描き直したあとに、キーボード操作の位置（フォーカス）を元のボタンに戻します。
+// （一覧を作り直すと、押したボタンが消えてしまい、フォーカスが外れるため）
+export function focusTaskAction(id, action) {
+  const list = document.querySelector("#task-list");
+  const item = [...list.children].find((element) => element.dataset.id === id);
+  const target = item?.querySelector(`[data-action="${action}"]`);
+  target?.focus();
+}
+
+// ---- 追加フォームのエラー表示 ----
+
 // フォームの下にエラーメッセージを表示します。空文字を渡すと消えます。
 export function showFormError(message) {
   const errorElement = document.querySelector("#form-error");
   errorElement.textContent = message;
   errorElement.hidden = message === "";
+  document.querySelector("#task-title").setAttribute("aria-invalid", String(message !== ""));
+}
+
+// 要素を左右に小さく揺らします（入力ミスを知らせる動き）。
+export function shake(element) {
+  element.classList.remove("shake");
+  void element.offsetWidth; // 付け外しを同じ瞬間に済ませないため、いったん描画を確定させる
+  element.classList.add("shake");
+  element.addEventListener("animationend", () => element.classList.remove("shake"), { once: true });
+}
+
+// ---- 編集ダイアログ ----
+
+const editDialog = () => document.querySelector("#edit-dialog");
+
+// タスクの内容を入れた状態で、編集ダイアログを開きます。
+export function openEditDialog(task) {
+  document.querySelector("#edit-title").value = task.title;
+  document.querySelector("#edit-category").value = task.category;
+  document.querySelector("#edit-priority").value = task.priority;
+  document.querySelector("#edit-status").value = task.status;
+  document.querySelector("#edit-due").value = task.dueDate;
+  showEditError("");
+  editDialog().showModal(); // 画面の中央に開き、背景の操作を止める
+}
+
+export function closeEditDialog() {
+  if (editDialog().open) {
+    editDialog().close();
+  }
+}
+
+// ダイアログに入力されている内容を、オブジェクトにして返します。
+export function readEditForm() {
+  return {
+    title: document.querySelector("#edit-title").value,
+    category: document.querySelector("#edit-category").value,
+    priority: document.querySelector("#edit-priority").value,
+    status: document.querySelector("#edit-status").value,
+    dueDate: document.querySelector("#edit-due").value,
+  };
+}
+
+// ダイアログの中にエラーメッセージを表示します。空文字を渡すと消えます。
+export function showEditError(message) {
+  const errorElement = document.querySelector("#edit-error");
+  errorElement.textContent = message;
+  errorElement.hidden = message === "";
+  document.querySelector("#edit-title").setAttribute("aria-invalid", String(message !== ""));
+}
+
+// ---- トースト通知 ----
+
+let toastTimer = null;
+
+// 画面の下に、短いお知らせ（トースト）を出します。
+// options.actionLabel と options.onAction を渡すと、「元に戻す」のようなボタンがつきます。
+// トーストは同時に1つだけ表示します。
+export function showToast(message, options = {}) {
+  const { actionLabel, onAction } = options;
+  const area = document.querySelector("#toast-area");
+
+  clearTimeout(toastTimer);
+  area.replaceChildren();
+
+  const toast = document.createElement("div");
+  toast.className = "toast";
+
+  const text = document.createElement("span");
+  text.textContent = message;
+  toast.appendChild(text);
+
+  if (actionLabel && onAction) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "toast-action";
+    button.textContent = actionLabel;
+    button.addEventListener("click", () => {
+      clearTimeout(toastTimer);
+      area.replaceChildren();
+      onAction();
+    });
+    toast.appendChild(button);
+  }
+
+  area.appendChild(toast);
+
+  // ボタンつきのトーストは、押す時間を残すため少し長めに表示する
+  const duration = actionLabel ? 6000 : 3500;
+  toastTimer = setTimeout(() => area.replaceChildren(), duration);
 }
