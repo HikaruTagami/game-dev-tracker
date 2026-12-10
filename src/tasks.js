@@ -191,3 +191,112 @@ function normalizeTask(raw) {
     completedAt: status === "done" && isDateTimeString(raw.completedAt) ? raw.completedAt : "",
   };
 }
+
+// ---- 期限切れの判定 ----
+
+// 今日の日付を "YYYY-MM-DD" の文字列で返します（パソコンの時刻＝日本時間で数える）。
+// toISOString() は世界標準時（UTC）になり、朝9時前に「昨日」になってしまうので使いません。
+export function getTodayString(now = new Date()) {
+  const year = now.getFullYear();
+  const month = String(now.getMonth() + 1).padStart(2, "0");
+  const day = String(now.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+// 期限切れかどうか：「完了していない」かつ「期限が今日より前」。
+// "2026-12-10" のような日付の文字列は、そのまま < で比べると日付の前後がわかります。
+export function isOverdue(task, today) {
+  return task.status !== "done" && task.dueDate !== "" && task.dueDate < today;
+}
+
+// 期限切れのタスクが何件あるかを数えます。
+export function countOverdue(tasks, today) {
+  return tasks.filter((task) => isOverdue(task, today)).length;
+}
+
+// 2つの日付（"YYYY-MM-DD"）の間が何日かを返します。例：daysBetween("2026-12-10", "2026-12-11") → 1
+export function daysBetween(from, to) {
+  const toUtc = (text) => {
+    const [year, month, day] = text.split("-").map(Number);
+    return Date.UTC(year, month - 1, day);
+  };
+  return Math.round((toUtc(to) - toUtc(from)) / 86400000);
+}
+
+// ---- 絞り込みと並べ替え ----
+// 「表示の条件（view）」をオブジェクトで持ち、タスクの配列から「見せるタスク」を作ります。
+// 元の配列は書き換えません（保存するデータと、表示するデータは別物です）。
+
+export const SORTS = [
+  { value: "created", label: "追加した順" },
+  { value: "created-desc", label: "新しい順" },
+  { value: "due", label: "期限が近い順" },
+  { value: "priority", label: "優先度が高い順" },
+];
+
+// 何も絞り込んでいない、初期状態の条件
+export const DEFAULT_VIEW = {
+  status: "all", // "all" か、STATUSES の value
+  category: "all", // "all" か、CATEGORIES の value
+  keyword: "", // タイトルに含まれる文字
+  hideDone: false, // 完了したタスクを隠すか
+  overdueOnly: false, // 期限切れだけを見るか
+  sort: "created",
+};
+
+// 絞り込みが1つでも効いているか（並べ替えは含めない）
+export function isViewFiltered(view) {
+  return (
+    view.status !== "all" ||
+    view.category !== "all" ||
+    view.keyword.trim() !== "" ||
+    view.hideDone ||
+    view.overdueOnly
+  );
+}
+
+// 条件に合うタスクだけを残します。
+export function filterTasks(tasks, view, today) {
+  const keyword = view.keyword.trim().toLowerCase();
+
+  return tasks.filter((task) => {
+    if (view.status !== "all" && task.status !== view.status) return false;
+    if (view.category !== "all" && task.category !== view.category) return false;
+    if (view.hideDone && task.status === "done") return false;
+    if (view.overdueOnly && !isOverdue(task, today)) return false;
+    if (keyword !== "" && !task.title.toLowerCase().includes(keyword)) return false;
+    return true;
+  });
+}
+
+// 優先度を並べ替え用の数字にします（小さいほど上に来る）
+const PRIORITY_RANK = { high: 0, medium: 1, low: 2 };
+
+// 並べ替えた新しい配列を返します。
+// Array.sort は元の配列を書き換えてしまうので、先に [...tasks] でコピーします。
+// 同じ順位のタスクどうしは、元の順番（追加した順）のままになります。
+export function sortTasks(tasks, sortKey) {
+  const copy = [...tasks];
+
+  switch (sortKey) {
+    case "created-desc":
+      return copy.reverse();
+    case "due":
+      // 期限がないタスクは、いちばん後ろへ
+      return copy.sort((a, b) => {
+        if (a.dueDate === b.dueDate) return 0;
+        if (a.dueDate === "") return 1;
+        if (b.dueDate === "") return -1;
+        return a.dueDate < b.dueDate ? -1 : 1;
+      });
+    case "priority":
+      return copy.sort((a, b) => PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority]);
+    default:
+      return copy; // "created"：追加した順
+  }
+}
+
+// 絞り込み → 並べ替え をまとめて行います。画面に見せるタスクは、これで作ります。
+export function applyView(tasks, view, today) {
+  return sortTasks(filterTasks(tasks, view, today), view.sort);
+}

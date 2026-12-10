@@ -524,3 +524,222 @@ button:focus-visible {
     justify-content: flex-end;
   }
 }
+
+/* ======== 段階2：絞り込み・並べ替え・期限切れ ======== */
+
+/* ---- ヘッダーと通知バッジ ---- */
+
+.app-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+}
+
+.overdue-button {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+  padding: 8px 14px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--panel);
+  color: var(--text-sub);
+  cursor: pointer;
+  transition:
+    transform 0.12s ease,
+    border-color 0.15s ease,
+    color 0.15s ease;
+}
+
+.overdue-button:active:not(:disabled) {
+  transform: translateY(1px) scale(0.97);
+}
+
+.overdue-button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.overdue-button svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.overdue-button.has-overdue {
+  border-color: var(--high);
+  color: var(--text);
+}
+
+.overdue-button.has-overdue svg {
+  color: var(--high);
+}
+
+/* 期限切れだけを表示している間 */
+.overdue-button[aria-pressed="true"] {
+  background: var(--high);
+  border-color: var(--high);
+  color: #fff;
+}
+
+.overdue-button[aria-pressed="true"] svg {
+  color: #fff;
+}
+
+.overdue-label {
+  font-size: 0.88rem;
+}
+
+/* 赤い丸の数字 */
+.overdue-badge {
+  min-width: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--high);
+  color: #fff;
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 20px;
+  text-align: center;
+}
+
+.overdue-button[aria-pressed="true"] .overdue-badge {
+  background: #fff;
+  color: var(--high);
+}
+
+.overdue-badge.pop {
+  animation: pop 0.4s ease;
+}
+
+/* ---- 絞り込みバー ---- */
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: flex-end;
+  margin-bottom: 16px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--border);
+}
+
+.field-search {
+  flex: 1 1 180px;
+}
+
+/* ---- トグルスイッチ ---- */
+
+.switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 0;
+  font-size: 0.9rem;
+  color: var(--text);
+  cursor: pointer;
+}
+
+/* 本物のチェックボックスは見えなくして、キーボード操作はそのまま使えるようにする */
+.switch input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+}
+
+.switch-track {
+  position: relative;
+  width: 40px;
+  height: 22px;
+  border-radius: 999px;
+  background: var(--border);
+  transition: background 0.2s ease;
+}
+
+/* 丸いつまみ */
+.switch-track::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+  transition: transform 0.2s ease;
+}
+
+.switch input:checked + .switch-track {
+  background: var(--accent);
+}
+
+.switch input:checked + .switch-track::after {
+  transform: translateX(18px);
+}
+
+.switch input:focus-visible + .switch-track {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.filter-reset {
+  align-self: center;
+  color: var(--accent);
+}
+
+/* ---- 期限切れのタスク ---- */
+
+.task-item.is-overdue {
+  border-color: var(--high);
+  border-left-width: 5px;
+  background: color-mix(in srgb, var(--high) 8%, var(--bg));
+}
+
+/* 左の太い線は優先度の色のままにする（期限切れの枠線に負けないよう指定し直す） */
+.task-item.is-overdue.priority-high {
+  border-left-color: var(--high);
+}
+.task-item.is-overdue.priority-medium {
+  border-left-color: var(--medium);
+}
+.task-item.is-overdue.priority-low {
+  border-left-color: var(--low);
+}
+
+.task-due.is-overdue {
+  color: var(--error);
+  font-weight: 700;
+}
+
+.task-due.is-today {
+  color: var(--text);
+  font-weight: 700;
+}
+
+@media (max-width: 560px) {
+  .app-header {
+    flex-direction: column;
+    gap: 0;
+  }
+
+  .app-subtitle {
+    margin-bottom: 12px;
+  }
+
+  .overdue-button {
+    margin: 0 0 20px;
+  }
+
+  .toolbar .field {
+    flex: 1 1 40%;
+  }
+}

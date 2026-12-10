@@ -2,7 +2,7 @@
 // 画面（DOM）の表示に関する処理だけを書くファイルです。
 // データの中身を変える処理は tasks.js に任せます。
 
-import { CATEGORIES, PRIORITIES, STATUSES, getLabel } from "./tasks.js";
+import { CATEGORIES, PRIORITIES, STATUSES, daysBetween, getLabel, isOverdue } from "./tasks.js";
 
 // ---- 部品づくりの小さな道具 ----
 
@@ -43,13 +43,28 @@ function createActionButton(action, text, label) {
 
 // ---- タスク一覧 ----
 
+// 期限の表示文字を作ります。例：「期限：2026-12-10（1日超過）」
+function describeDue(task, today, overdue) {
+  if (!task.dueDate) {
+    return "期限：なし";
+  }
+  if (overdue) {
+    return `期限：${task.dueDate}（${daysBetween(task.dueDate, today)}日超過）`;
+  }
+  if (task.dueDate === today && task.status !== "done") {
+    return `期限：${task.dueDate}（今日まで）`;
+  }
+  return `期限：${task.dueDate}`;
+}
+
 // タスク1件分の <li> 要素を作ります。
 // ユーザーが入力した文字は textContent で入れる（HTMLとして解釈されないので安全）。
-function createTaskElement(task) {
+function createTaskElement(task, today) {
   const isDone = task.status === "done";
+  const overdue = isOverdue(task, today);
 
   const item = document.createElement("li");
-  item.className = `task-item priority-${task.priority}${isDone ? " is-done" : ""}`;
+  item.className = `task-item priority-${task.priority}${isDone ? " is-done" : ""}${overdue ? " is-overdue" : ""}`;
   item.dataset.id = task.id;
 
   // 完了チェック（丸いボタン）
@@ -89,7 +104,12 @@ function createTaskElement(task) {
 
   const due = document.createElement("span");
   due.className = "task-due";
-  due.textContent = task.dueDate ? `期限：${task.dueDate}` : "期限：なし";
+  due.textContent = describeDue(task, today, overdue);
+  if (overdue) {
+    due.classList.add("is-overdue");
+  } else if (task.dueDate === today && !isDone) {
+    due.classList.add("is-today");
+  }
 
   meta.append(category, priority, status, due);
   body.append(title, meta);
@@ -108,9 +128,14 @@ function createTaskElement(task) {
 
 // タスク一覧を描き直します。
 // 一度リストを空にして、tasks の中身を全部作り直す、というシンプルな方式です。
-// flash には { id, kind } を渡すと、そのタスクだけに動き（アニメーション）をつけます。
-//   kind: "added"（追加されたとき）/ "completed"（完了にしたとき）
-export function renderTaskList(tasks, flash = {}) {
+// tasks には「画面に見せるタスク」（絞り込み・並べ替えのあと）を渡します。
+// options:
+//   flash      { id, kind }  そのタスクだけに動きをつける。kind は "added" / "completed"
+//   today      今日の日付（期限切れの判定に使う）
+//   totalCount 絞り込む前の、全タスクの数
+//   isFiltered 絞り込みが効いているか
+export function renderTaskList(tasks, options) {
+  const { flash = {}, today, totalCount, isFiltered } = options;
   const list = document.querySelector("#task-list");
   const emptyMessage = document.querySelector("#empty-message");
   const count = document.querySelector("#task-count");
@@ -118,15 +143,83 @@ export function renderTaskList(tasks, flash = {}) {
   list.replaceChildren(); // 中身を空にする
 
   for (const task of tasks) {
-    const item = createTaskElement(task);
+    const item = createTaskElement(task, today);
     if (flash.id === task.id && flash.kind) {
       item.classList.add(`flash-${flash.kind}`);
     }
     list.appendChild(item);
   }
 
-  emptyMessage.hidden = tasks.length > 0; // タスクがあるときは「まだありません」を隠す
-  count.textContent = tasks.length > 0 ? `（${tasks.length}件）` : "";
+  // 0件のときのメッセージ：「そもそも無い」のか「絞り込みで消えた」のかで文を変える
+  emptyMessage.hidden = tasks.length > 0;
+  emptyMessage.textContent =
+    totalCount === 0
+      ? "まだタスクがありません。上のフォームから追加してみましょう。"
+      : "条件に合うタスクがありません。絞り込みを解除してみましょう。";
+
+  if (totalCount === 0) {
+    count.textContent = "";
+  } else if (isFiltered) {
+    count.textContent = `（${tasks.length}件 / 全${totalCount}件）`;
+  } else {
+    count.textContent = `（${tasks.length}件）`;
+  }
+
+  document.querySelector("#filter-reset").hidden = !isFiltered;
+}
+
+// ---- 絞り込み・並べ替えのバー ----
+
+// バーの中の入力欄から、いまの条件を読み取ります。
+export function readToolbar() {
+  return {
+    keyword: document.querySelector("#filter-keyword").value,
+    status: document.querySelector("#filter-status").value,
+    category: document.querySelector("#filter-category").value,
+    sort: document.querySelector("#sort-select").value,
+    hideDone: document.querySelector("#filter-hide-done").checked,
+  };
+}
+
+// 条件を入力欄に書き戻します（「絞り込みを解除」のときに使う）。
+export function writeToolbar(view) {
+  document.querySelector("#filter-keyword").value = view.keyword;
+  document.querySelector("#filter-status").value = view.status;
+  document.querySelector("#filter-category").value = view.category;
+  document.querySelector("#sort-select").value = view.sort;
+  document.querySelector("#filter-hide-done").checked = view.hideDone;
+}
+
+// ---- 通知バッジ（期限切れの件数） ----
+
+let previousOverdueCount = 0;
+
+// ヘッダーの通知バッジを更新します。件数が増えたときだけ、ぽんと弾ませます。
+// active は「いま期限切れだけを表示しているか」です。
+export function renderOverdueBadge(count, active) {
+  const button = document.querySelector("#overdue-button");
+  const badge = document.querySelector("#overdue-badge");
+
+  badge.textContent = String(count);
+  badge.hidden = count === 0;
+  button.disabled = count === 0 && !active; // 0件で表示中でもないなら、押す意味がない
+  button.setAttribute("aria-pressed", String(active));
+  button.classList.toggle("has-overdue", count > 0);
+  button.setAttribute(
+    "aria-label",
+    active
+      ? `期限切れ${count}件を表示中。押すと解除します`
+      : count > 0
+        ? `期限切れ${count}件。押すと期限切れだけを表示します`
+        : "期限切れのタスクはありません",
+  );
+
+  if (count > previousOverdueCount) {
+    badge.classList.remove("pop");
+    void badge.offsetWidth; // アニメーションをやり直すため、いったん描画を確定させる
+    badge.classList.add("pop");
+  }
+  previousOverdueCount = count;
 }
 
 // 描き直したあとに、キーボード操作の位置（フォーカス）を元のボタンに戻します。

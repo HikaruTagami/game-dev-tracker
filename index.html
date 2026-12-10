@@ -8,8 +8,20 @@
   <body>
     <main class="app">
       <header class="app-header">
-        <h1>Game Dev Tracker</h1>
-        <p class="app-subtitle">Unityゲーム制作のタスクを管理する</p>
+        <div>
+          <h1>Game Dev Tracker</h1>
+          <p class="app-subtitle">Unityゲーム制作のタスクを管理する</p>
+        </div>
+
+        <!-- 通知バッジ：期限切れのタスクの数。押すと期限切れだけを表示する -->
+        <button type="button" id="overdue-button" class="overdue-button" aria-pressed="false" disabled>
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M6 9a6 6 0 0 1 12 0c0 6 2.5 7.5 2.5 7.5h-17S6 15 6 9z" />
+            <path d="M10 20a2 2 0 0 0 4 0" />
+          </svg>
+          <span id="overdue-label" class="overdue-label">期限切れ</span>
+          <span id="overdue-badge" class="overdue-badge" hidden>0</span>
+        </button>
       </header>
 
       <!-- タスク追加フォーム -->
@@ -51,8 +63,41 @@
       <!-- タスク一覧 -->
       <section class="panel">
         <h2>タスク一覧 <span id="task-count" class="count"></span></h2>
+
+        <!-- 絞り込み・並べ替え -->
+        <div id="toolbar" class="toolbar">
+          <label class="field field-search">
+            <span>キーワード</span>
+            <input id="filter-keyword" type="search" placeholder="タイトルで探す" autocomplete="off" />
+          </label>
+
+          <label class="field">
+            <span>状態</span>
+            <select id="filter-status"></select>
+          </label>
+
+          <label class="field">
+            <span>カテゴリー</span>
+            <select id="filter-category"></select>
+          </label>
+
+          <label class="field">
+            <span>並べ替え</span>
+            <select id="sort-select"></select>
+          </label>
+
+          <!-- トグルスイッチ：本体は <input type="checkbox">。見た目だけをCSSで作っています -->
+          <label class="switch">
+            <input id="filter-hide-done" type="checkbox" role="switch" />
+            <span class="switch-track" aria-hidden="true"></span>
+            <span class="switch-text">完了を隠す</span>
+          </label>
+
+          <button type="button" id="filter-reset" class="btn-text filter-reset" hidden>絞り込みを解除</button>
+        </div>
+
         <ul id="task-list" class="task-list"></ul>
-        <p id="empty-message" class="empty-message">まだタスクがありません。上のフォームから追加してみましょう。</p>
+        <p id="empty-message" class="empty-message" hidden></p>
       </section>
     </main>
 

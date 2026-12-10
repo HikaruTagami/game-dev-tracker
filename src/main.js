@@ -5,13 +5,19 @@
 import "./style.css";
 import {
   CATEGORIES,
+  DEFAULT_VIEW,
   PRIORITIES,
+  SORTS,
   STATUSES,
   addTask,
+  applyView,
+  countOverdue,
   createTask,
   deleteTask,
   findTaskIndex,
+  getTodayString,
   insertTaskAt,
+  isViewFiltered,
   toggleDone,
   updateTask,
   validateInput,
@@ -23,11 +29,14 @@ import {
   focusTaskAction,
   openEditDialog,
   readEditForm,
+  readToolbar,
+  renderOverdueBadge,
   renderTaskList,
   shake,
   showEditError,
   showFormError,
   showToast,
+  writeToolbar,
 } from "./ui.js";
 
 // アプリが持っているタスクの一覧。起動したときに、保存されているデータを読み込みます。
@@ -35,6 +44,9 @@ let tasks = loadTasks();
 
 // いま編集中のタスクの id（編集していないときは null）
 let editingId = null;
+
+// 一覧の「表示の条件」（絞り込み・並べ替え）。保存はしない、画面だけの状態です。
+let view = { ...DEFAULT_VIEW };
 
 // ---- 画面の部品を取得 ----
 
@@ -57,18 +69,38 @@ fillSelect(categorySelect, CATEGORIES);
 fillSelect(prioritySelect, PRIORITIES);
 prioritySelect.value = "medium"; // 優先度の初期値は「中」
 
+// 絞り込み用の選択肢には、先頭に「すべて」を足す
+const ALL = { value: "all", label: "すべて" };
+fillSelect(document.querySelector("#filter-status"), [ALL, ...STATUSES]);
+fillSelect(document.querySelector("#filter-category"), [ALL, ...CATEGORIES]);
+fillSelect(document.querySelector("#sort-select"), SORTS);
+
 fillSelect(document.querySelector("#edit-category"), CATEGORIES);
 fillSelect(document.querySelector("#edit-priority"), PRIORITIES);
 fillSelect(document.querySelector("#edit-status"), STATUSES);
 
 // ---- 共通の処理 ----
 
+// 画面を描き直します。「全タスク → 絞り込み・並べ替え → 表示」の順に進みます。
+// 期限切れの判定は今日の日付で変わるので、描き直すたびに今日を調べ直します。
+function render(flash = {}) {
+  const today = getTodayString();
+  renderTaskList(applyView(tasks, view, today), {
+    flash,
+    today,
+    totalCount: tasks.length,
+    isFiltered: isViewFiltered(view),
+  });
+  // 通知バッジは、絞り込みに関係なく「全タスクのうちの期限切れ」を数える
+  renderOverdueBadge(countOverdue(tasks, today), view.overdueOnly);
+}
+
 // タスクの一覧を新しい内容に置き換えて、保存して、画面を描き直します。
 // 保存できたら true、できなかったら false を返します。
 function commit(nextTasks, flash) {
   tasks = nextTasks;
   const saved = saveTasks(tasks);
-  renderTaskList(tasks, flash);
+  render(flash);
   if (!saved) {
     showToast("保存できませんでした。ブラウザの設定を確認してください。");
   }
@@ -98,7 +130,9 @@ form.addEventListener("submit", (event) => {
   showFormError("");
   const task = createTask(input);
   if (commit(addTask(tasks, task), { id: task.id, kind: "added" })) {
-    showToast("タスクを追加しました");
+    // 絞り込み中だと、追加したタスクが見えないことがあるので、そのときは理由を伝える
+    const isVisible = applyView(tasks, view, getTodayString()).some((item) => item.id === task.id);
+    showToast(isVisible ? "タスクを追加しました" : "追加しました（いまの絞り込みでは表示されません）");
   }
 
   // 次の入力に備えて、タイトルと期限だけを空にする
@@ -250,6 +284,37 @@ editDialog.addEventListener("click", (event) => {
   }
 });
 
+// ---- 絞り込み・並べ替え ----
+
+const toolbar = document.querySelector("#toolbar");
+
+// 入力欄が変わるたびに、条件を読み取って描き直す（キーワードは1文字ごとに反映）
+toolbar.addEventListener("input", () => {
+  view = { ...view, ...readToolbar() };
+  render();
+});
+
+// 「絞り込みを解除」：並べ替え以外の条件を、初期状態に戻す
+document.querySelector("#filter-reset").addEventListener("click", () => {
+  view = { ...DEFAULT_VIEW, sort: view.sort };
+  writeToolbar(view);
+  render();
+  document.querySelector("#filter-keyword").focus();
+});
+
+// 通知バッジ：押すたびに「期限切れだけ表示」を入り切りする
+document.querySelector("#overdue-button").addEventListener("click", () => {
+  view = { ...view, overdueOnly: !view.overdueOnly };
+  render();
+});
+
+// 日付をまたいだあとに、タブへ戻ってきたとき、期限切れの表示を最新にする
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible") {
+    render();
+  }
+});
+
 // ---- 別のタブで変更されたとき ----
 // 同じアプリを2つのタブで開いていても、片方の変更がもう片方に反映されるようにします。
 
@@ -258,11 +323,11 @@ window.addEventListener("storage", (event) => {
     return; // このアプリと関係ない保存データの変更は無視
   }
   tasks = loadTasks();
-  renderTaskList(tasks);
+  render();
   if (editingId !== null && findTaskIndex(tasks, editingId) === -1) {
     closeEditDialog();
   }
 });
 
 // ---- 最初の表示 ----
-renderTaskList(tasks);
+render();
