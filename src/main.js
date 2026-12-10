@@ -23,6 +23,8 @@ import {
   validateInput,
 } from "./tasks.js";
 import { STORAGE_KEY, loadTasks, saveTasks } from "./storage.js";
+import { computeStats } from "./stats.js";
+import { renderCharts } from "./charts.js";
 import {
   closeEditDialog,
   fillSelect,
@@ -30,6 +32,7 @@ import {
   openEditDialog,
   readEditForm,
   readToolbar,
+  renderHero,
   renderOverdueBadge,
   renderTaskList,
   shake,
@@ -93,6 +96,11 @@ function render(flash = {}) {
   });
   // 通知バッジは、絞り込みに関係なく「全タスクのうちの期限切れ」を数える
   renderOverdueBadge(countOverdue(tasks, today), view.overdueOnly);
+
+  // 進捗ゲージとグラフも、絞り込みに関係なく「全タスク」で集計する
+  const stats = computeStats(tasks, today);
+  renderHero(stats);
+  renderCharts(stats);
 }
 
 // タスクの一覧を新しい内容に置き換えて、保存して、画面を描き直します。

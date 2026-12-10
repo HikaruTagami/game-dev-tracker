@@ -4,6 +4,13 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Game Dev Tracker</title>
+    <!-- フォント：見出しと数字は Dela Gothic One、本文は Zen Kaku Gothic New（読み込めないときは標準の書体になります） -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap"
+      rel="stylesheet"
+    />
   </head>
   <body>
     <main class="app">
@@ -24,12 +31,36 @@
         </button>
       </header>
 
+      <!-- 進捗ゲージ：完了数・進捗率のリング・タスク1件ごとのマス -->
+      <section id="hero" class="hero panel" aria-label="進捗">
+        <div class="hero-top">
+          <div class="hero-main">
+            <p class="hero-label">完了したタスク</p>
+            <p class="hero-count">
+              <span id="hero-done" class="hero-done">0</span>
+              <span class="hero-slash">/ <span id="hero-total">0</span></span>
+            </p>
+            <p id="hero-note" class="hero-note"></p>
+          </div>
+
+          <div class="ring" role="img" aria-label="進捗率">
+            <svg viewBox="0 0 80 80" aria-hidden="true">
+              <circle class="ring-track" cx="40" cy="40" r="34" />
+              <circle id="hero-ring-bar" class="ring-bar" cx="40" cy="40" r="34" />
+              <path class="ring-check" d="M26 41l10 10 18-21" />
+            </svg>
+            <span id="hero-rate" class="ring-rate">0%</span>
+          </div>
+        </div>
+
+        <div id="hero-segments" class="segments" role="img"></div>
+      </section>
+
       <!-- タスク追加フォーム -->
       <section class="panel">
         <h2>タスクを追加</h2>
         <form id="task-form" class="task-form" novalidate>
-          <label class="field field-title">
-            <span>タイトル</span>
+          <label class="field field-title float">
             <input
               id="task-title"
               name="title"
@@ -38,6 +69,7 @@
               maxlength="100"
               autocomplete="off"
             />
+            <span>タイトル</span>
           </label>
 
           <label class="field">
@@ -66,9 +98,9 @@
 
         <!-- 絞り込み・並べ替え -->
         <div id="toolbar" class="toolbar">
-          <label class="field field-search">
-            <span>キーワード</span>
+          <label class="field field-search float">
             <input id="filter-keyword" type="search" placeholder="タイトルで探す" autocomplete="off" />
+            <span>キーワード</span>
           </label>
 
           <label class="field">
@@ -99,6 +131,21 @@
         <ul id="task-list" class="task-list"></ul>
         <p id="empty-message" class="empty-message" hidden></p>
       </section>
+      <!-- 進捗のグラフ（Chart.js） -->
+      <section id="chart-panel" class="panel">
+        <h2>進捗の内訳</h2>
+        <p id="chart-empty" class="empty-message">タスクを追加すると、グラフが表示されます。</p>
+        <div id="chart-body" class="chart-body" hidden>
+          <figure class="chart-box">
+            <figcaption>状態の内訳</figcaption>
+            <div class="chart-canvas"><canvas id="chart-status" role="img"></canvas></div>
+          </figure>
+          <figure class="chart-box">
+            <figcaption>カテゴリー別の進み具合</figcaption>
+            <div class="chart-canvas"><canvas id="chart-category" role="img"></canvas></div>
+          </figure>
+        </div>
+      </section>
     </main>
 
     <!-- タスクの編集ダイアログ（<dialog> はHTML標準の部品。JavaScriptの showModal() で開く） -->
@@ -106,9 +153,9 @@
       <form id="edit-form" class="edit-form" novalidate>
         <h2 id="edit-dialog-title">タスクを編集</h2>
 
-        <label class="field">
+        <label class="field float">
+          <input id="edit-title" name="title" type="text" placeholder="タスクの名前" maxlength="100" autocomplete="off" />
           <span>タイトル</span>
-          <input id="edit-title" name="title" type="text" maxlength="100" autocomplete="off" />
         </label>
 
         <div class="edit-grid">

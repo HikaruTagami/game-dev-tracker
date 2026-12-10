@@ -222,6 +222,76 @@ export function renderOverdueBadge(count, active) {
   previousOverdueCount = count;
 }
 
+// ---- 進捗ゲージ（画面上部） ----
+
+let previousDone = null; // 前回の完了数（増えたときだけ動きをつけるため）
+let wasComplete = false;
+
+const RING_RADIUS = 34;
+const RING_LENGTH = 2 * Math.PI * RING_RADIUS; // 円周の長さ。リングの進み具合をこれで表す
+
+// 画面上部の進捗ゲージを更新します。
+//   ・完了した数（大きな数字）
+//   ・進捗率のリング（100%になると✓に変わる）
+//   ・タスク1件につき1マスのバー（完了→作業中→未着手の順に並ぶ）
+export function renderHero(stats) {
+  const hero = document.querySelector("#hero");
+  const doneElement = document.querySelector("#hero-done");
+
+  doneElement.textContent = String(stats.done);
+  document.querySelector("#hero-total").textContent = String(stats.total);
+  if (previousDone !== null && stats.done > previousDone) {
+    doneElement.classList.remove("pop");
+    void doneElement.offsetWidth;
+    doneElement.classList.add("pop");
+  }
+  previousDone = stats.done;
+
+  const remaining = stats.total - stats.done;
+  const note = document.querySelector("#hero-note");
+  if (stats.total === 0) {
+    note.textContent = "タスクを追加すると、ここに進捗が表示されます。";
+  } else if (remaining === 0) {
+    note.textContent = "すべてのタスクが完了しました。";
+  } else {
+    note.textContent = stats.overdue > 0 ? `残り${remaining}件（うち期限切れ${stats.overdue}件）` : `残り${remaining}件`;
+  }
+
+  // リング：進捗率に合わせて、円の線を伸ばす
+  const ring = document.querySelector("#hero-ring-bar");
+  ring.style.strokeDasharray = String(RING_LENGTH);
+  ring.style.strokeDashoffset = String(RING_LENGTH * (1 - stats.rate / 100));
+  document.querySelector("#hero-rate").textContent = `${stats.rate}%`;
+
+  // 全部完了したら、パーセントを✓に変える（0件のときは完了扱いにしない）
+  const isComplete = stats.total > 0 && stats.done === stats.total;
+  hero.classList.toggle("is-complete", isComplete);
+  if (isComplete && !wasComplete) {
+    hero.classList.remove("celebrate");
+    void hero.offsetWidth;
+    hero.classList.add("celebrate");
+  }
+  wasComplete = isComplete;
+
+  // マスのバー
+  const segments = document.querySelector("#hero-segments");
+  segments.replaceChildren();
+  const kinds = [
+    ...Array(stats.done).fill("done"),
+    ...Array(stats.doing).fill("doing"),
+    ...Array(stats.todo).fill("todo"),
+  ];
+  for (const kind of kinds) {
+    const segment = document.createElement("span");
+    segment.className = `segment segment-${kind}`;
+    segments.appendChild(segment);
+  }
+  segments.setAttribute(
+    "aria-label",
+    `進捗：全${stats.total}件のうち、完了${stats.done}件、作業中${stats.doing}件、未着手${stats.todo}件`,
+  );
+}
+
 // 描き直したあとに、キーボード操作の位置（フォーカス）を元のボタンに戻します。
 // （一覧を作り直すと、押したボタンが消えてしまい、フォーカスが外れるため）
 export function focusTaskAction(id, action) {

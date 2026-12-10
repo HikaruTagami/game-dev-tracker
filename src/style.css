@@ -1,36 +1,43 @@
 /* style.css */
 
 :root {
-  --bg: #f4f5f7;
-  --panel: #ffffff;
-  --text: #1f2430;
-  --text-sub: #667085;
-  --border: #dfe3ea;
-  --accent: #4f6bed;
-  --accent-text: #ffffff;
-  --error: #c62828;
+  /* ゲーム制作ツール風の配色：暗いスレートの上に、アイテムのレア度のような色を置く */
+  --bg: #1f2236;
+  --panel: #2a2e4a;
+  --text: #ece8dd;
+  --text-sub: #a9acc8;
+  --border: #3e4470;
+  --accent: #4fd1a1; /* 進捗・完了・主なボタンの色 */
+  --accent-text: #0e2a21;
+  --error: #ff8f86;
 
-  --high: #e5484d;
-  --medium: #f5a524;
-  --low: #3b9c6e;
+  /* 優先度＝レア度。高：ゴールド / 中：アメジスト / 低：スチールブルー */
+  --high: #f2b544;
+  --medium: #a57bff;
+  --low: #5fa8d3;
 
-  --radius: 10px;
-  font-family: system-ui, -apple-system, "Segoe UI", "Hiragino Sans", "Yu Gothic UI", Meiryo, sans-serif;
+  --overdue: #e5534b; /* 期限切れの赤 */
+
+  /* 状態の色（グラフ・進捗ゲージ・状態セレクトで共通） */
+  --done: #4fd1a1;
+  --doing: #ece8dd;
+  --todo: #3e4470;
+
+  --radius: 12px;
+  font-family: "Zen Kaku Gothic New", system-ui, -apple-system, "Segoe UI", "Hiragino Sans", "Yu Gothic UI", Meiryo, sans-serif;
   color: var(--text);
   background: var(--bg);
+  color-scheme: dark;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #15171c;
-    --panel: #1f2229;
-    --text: #e8eaf0;
-    --text-sub: #9aa3b2;
-    --border: #323744;
-    --accent: #7b92ff;
-    --accent-text: #11141a;
-    --error: #ff8a8a;
-  }
+/* 数字と見出しに使う、太くて個性のある書体 */
+h1,
+.panel h2,
+.hero-done,
+.hero-slash,
+.ring-rate {
+  font-family: "Dela Gothic One", "Zen Kaku Gothic New", system-ui, sans-serif;
+  font-weight: 400;
 }
 
 * {
@@ -277,13 +284,13 @@ button:focus-visible {
 }
 
 .status-select.status-doing {
-  border-color: var(--accent);
-  color: var(--accent);
+  border-color: var(--doing);
+  color: var(--doing);
 }
 
 .status-select.status-done {
-  border-color: var(--low);
-  color: var(--low);
+  border-color: var(--done);
+  color: var(--done);
 }
 
 .task-due {
@@ -315,7 +322,7 @@ button:focus-visible {
 }
 
 .task-check:hover {
-  border-color: var(--low);
+  border-color: var(--done);
 }
 
 .task-check svg {
@@ -331,8 +338,9 @@ button:focus-visible {
 }
 
 .task-check[aria-pressed="true"] {
-  border-color: var(--low);
-  background: var(--low);
+  border-color: var(--done);
+  background: var(--done);
+  color: var(--accent-text);
 }
 
 .task-check[aria-pressed="true"] svg {
@@ -574,18 +582,18 @@ button:focus-visible {
 }
 
 .overdue-button.has-overdue {
-  border-color: var(--high);
+  border-color: var(--overdue);
   color: var(--text);
 }
 
 .overdue-button.has-overdue svg {
-  color: var(--high);
+  color: var(--overdue);
 }
 
 /* 期限切れだけを表示している間 */
 .overdue-button[aria-pressed="true"] {
-  background: var(--high);
-  border-color: var(--high);
+  background: var(--overdue);
+  border-color: var(--overdue);
   color: #fff;
 }
 
@@ -602,7 +610,7 @@ button:focus-visible {
   min-width: 20px;
   padding: 0 6px;
   border-radius: 999px;
-  background: var(--high);
+  background: var(--overdue);
   color: #fff;
   font-size: 0.75rem;
   font-weight: 700;
@@ -612,7 +620,7 @@ button:focus-visible {
 
 .overdue-button[aria-pressed="true"] .overdue-badge {
   background: #fff;
-  color: var(--high);
+  color: var(--overdue);
 }
 
 .overdue-badge.pop {
@@ -699,9 +707,9 @@ button:focus-visible {
 /* ---- 期限切れのタスク ---- */
 
 .task-item.is-overdue {
-  border-color: var(--high);
+  border-color: var(--overdue);
   border-left-width: 5px;
-  background: color-mix(in srgb, var(--high) 8%, var(--bg));
+  background: color-mix(in srgb, var(--overdue) 8%, var(--bg));
 }
 
 /* 左の太い線は優先度の色のままにする（期限切れの枠線に負けないよう指定し直す） */
@@ -741,5 +749,306 @@ button:focus-visible {
 
   .toolbar .field {
     flex: 1 1 40%;
+  }
+}
+
+/* ======== 段階3：ゲームツール風のデザイン・進捗ゲージ・グラフ ======== */
+
+body {
+  background:
+    radial-gradient(1000px 420px at 70% -80px, rgb(79 209 161 / 0.1), transparent 70%),
+    var(--bg);
+}
+
+.app-header h1 {
+  font-size: 1.7rem;
+  letter-spacing: 0.02em;
+}
+
+.panel {
+  box-shadow: 0 1px 0 rgb(255 255 255 / 0.04) inset;
+}
+
+.panel h2 {
+  font-size: 1rem;
+  letter-spacing: 0.04em;
+}
+
+.task-title {
+  font-weight: 700;
+}
+
+/* 優先度のバッジ：レア度の色 */
+.badge-priority-high {
+  border-color: var(--high);
+  color: var(--high);
+}
+.badge-priority-medium {
+  border-color: var(--medium);
+  color: var(--medium);
+}
+.badge-priority-low {
+  border-color: var(--low);
+  color: var(--low);
+}
+
+/* 優先度の線に、ほんのり光を足す */
+.task-item.priority-high {
+  box-shadow: -8px 0 16px -10px var(--high);
+}
+.task-item.priority-medium {
+  box-shadow: -8px 0 16px -10px var(--medium);
+}
+.task-item.is-done {
+  box-shadow: none;
+}
+
+/* ---- 進捗ゲージ ---- */
+
+.hero {
+  padding: 24px 24px 22px;
+  background: linear-gradient(135deg, var(--panel), color-mix(in srgb, var(--panel) 80%, var(--accent)));
+}
+
+.hero-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+}
+
+.hero-label {
+  margin: 0 0 6px;
+  color: var(--text-sub);
+  font-size: 0.9rem;
+}
+
+.hero-count {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  margin: 0;
+  line-height: 1;
+}
+
+.hero-done {
+  font-size: clamp(3.4rem, 11vw, 5.2rem);
+  color: var(--text);
+}
+
+.hero-done.pop {
+  animation: pop 0.45s ease;
+}
+
+.hero-slash {
+  font-size: 1.5rem;
+  color: var(--text-sub);
+}
+
+.hero-note {
+  margin: 10px 0 0;
+  color: var(--text-sub);
+}
+
+/* 進捗率のリング。100%になると、数字が ✓ に変わる */
+.ring {
+  position: relative;
+  flex: none;
+  width: 96px;
+  height: 96px;
+}
+
+.ring svg {
+  width: 100%;
+  height: 100%;
+  transform: rotate(-90deg); /* 12時の位置から始めるため */
+}
+
+.ring-track,
+.ring-bar {
+  fill: none;
+  stroke-width: 7;
+}
+
+.ring-track {
+  stroke: var(--todo);
+}
+
+.ring-bar {
+  stroke: var(--done);
+  stroke-linecap: round;
+  transition: stroke-dashoffset 0.6s ease;
+}
+
+.ring-rate {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: 1.15rem;
+}
+
+.ring-check {
+  fill: none;
+  stroke: var(--done);
+  stroke-width: 6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 60;
+  stroke-dashoffset: 60;
+  transform: rotate(90deg); /* svg 全体の回転を打ち消す */
+  transform-origin: 40px 40px;
+}
+
+.hero.is-complete .ring-rate {
+  opacity: 0;
+}
+
+.hero.is-complete .ring-check {
+  stroke-dashoffset: 0;
+  transition: stroke-dashoffset 0.45s ease 0.25s;
+}
+
+.hero.celebrate .ring {
+  animation: pop 0.55s ease;
+}
+
+/* タスク1件につき1マス。完了したぶんだけ、左から緑に埋まっていく */
+.segments {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(18px, 1fr));
+  gap: 4px;
+  margin-top: 22px;
+}
+
+.segments:empty {
+  display: none;
+}
+
+.segment {
+  height: 14px;
+  border-radius: 3px;
+  background: var(--todo);
+}
+
+.segment-done {
+  background: var(--done);
+}
+
+.segment-doing {
+  background: var(--doing);
+  opacity: 0.7;
+}
+
+/* ---- グラフ ---- */
+
+.chart-body {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 28px;
+}
+
+.chart-box {
+  margin: 0;
+}
+
+.chart-box figcaption {
+  margin-bottom: 8px;
+  color: var(--text-sub);
+  font-size: 0.9rem;
+}
+
+.chart-canvas {
+  position: relative;
+  height: 260px;
+}
+
+/* ---- フローティングラベル：入力欄を押すと、ラベルが上に浮かぶ ---- */
+
+.float {
+  position: relative;
+}
+
+.float input {
+  padding: 22px 12px 6px;
+}
+
+.float > span {
+  position: absolute;
+  top: 13px;
+  left: 13px;
+  font-size: 0.95rem;
+  pointer-events: none; /* ラベルの上を押しても、入力欄が反応するように */
+  transform-origin: left top;
+  transition:
+    transform 0.15s ease,
+    color 0.15s ease;
+}
+
+/* 入力欄が空で押されていないときは、例の文字を隠してラベルを見せる */
+.float input::placeholder {
+  color: transparent;
+}
+
+.float input:focus::placeholder {
+  color: var(--text-sub);
+  opacity: 0.7;
+}
+
+.float input:focus + span,
+.float input:not(:placeholder-shown) + span {
+  transform: translateY(-8px) scale(0.78);
+}
+
+.float input:focus + span {
+  color: var(--accent);
+}
+
+/* ---- スマホ：編集ダイアログを、下から出るシート（ボトムシート）にする ---- */
+
+@media (max-width: 560px) {
+  .edit-dialog {
+    width: 100%;
+    max-width: 100%;
+    margin: auto 0 0;
+    border-bottom: 0;
+    border-radius: 20px 20px 0 0;
+    animation: sheet-up 0.3s ease;
+  }
+
+  .edit-form {
+    padding: 14px 20px max(24px, env(safe-area-inset-bottom));
+  }
+
+  /* 上の小さな持ち手（シートだとわかる目印） */
+  .edit-form::before {
+    content: "";
+    justify-self: center;
+    width: 44px;
+    height: 4px;
+    border-radius: 2px;
+    background: var(--border);
+  }
+
+  .hero {
+    padding: 20px 18px 18px;
+  }
+
+  .ring {
+    width: 78px;
+    height: 78px;
+  }
+
+  .chart-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@keyframes sheet-up {
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: translateY(0);
   }
 }
