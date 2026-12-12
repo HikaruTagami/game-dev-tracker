@@ -1,341 +1,545 @@
-// main.js
-// アプリの起動と、全体の組み立てを担当するファイルです。
-// 「操作を受け取る → データを更新 → 保存 → 画面を描き直す」という流れをつなぎます。
+// 起動と、全体の組み立て。操作を受け取る → データ更新 → 保存 → 表示中の画面を描き直す。
 
 import "./style.css";
+import { CATEGORIES, NODES, PRIORITIES, SORTS, STATUSES } from "./data.js";
 import {
-  CATEGORIES,
-  DEFAULT_VIEW,
-  PRIORITIES,
-  SORTS,
-  STATUSES,
-  addTask,
-  applyView,
-  countOverdue,
-  createTask,
-  deleteTask,
-  findTaskIndex,
-  getTodayString,
-  insertTaskAt,
-  isViewFiltered,
-  toggleDone,
-  updateTask,
-  validateInput,
+  DEFAULT_VIEW, addTask, applyView, computeStats, countOverdue, createTask, deleteTask, findTaskIndex, getTodayString,
+  importSeedTasks, insertTaskAt, isViewFiltered, toggleDone, updateTask, validateInput,
 } from "./tasks.js";
 import { STORAGE_KEY, loadTasks, saveTasks } from "./storage.js";
-import { computeStats } from "./stats.js";
 import { renderCharts } from "./charts.js";
+import { NOTES_KEY, addNote, deleteNote, loadAuthor, loadNotes, saveAuthor, saveNotes, validateNote } from "./notes.js";
+import { cloudConfigured, connectCloud } from "./cloud.js";
+import { DESIGN_LIMIT, listDesigns, newDesign, prepareImage, putDesign, removeDesign } from "./gallery.js";
+import { closeDesign, openDesign, renderGallery, renderNotes, renderStatus } from "./side.js";
+import { focusNodeTitle, renderNodeDetail, renderRoadmap } from "./roadmap.js";
 import {
-  closeEditDialog,
-  fillSelect,
-  focusTaskAction,
-  openEditDialog,
-  readEditForm,
-  readToolbar,
-  renderHero,
-  renderOverdueBadge,
-  renderTaskList,
-  shake,
-  showEditError,
-  showFormError,
-  showToast,
-  writeToolbar,
+  closeEditDialog, fillSelect, focusTaskAction, openEditDialog, readEditForm, readToolbar, renderHero, renderOverdueBadge,
+  renderTasksView, shake, showError, showToast, writeToolbar,
 } from "./ui.js";
 
-// アプリが持っているタスクの一覧。起動したときに、保存されているデータを読み込みます。
+const $ = (selector) => document.querySelector(selector);
+
 let tasks = loadTasks();
-
-// いま編集中のタスクの id（編集していないときは null）
+let view = { ...DEFAULT_VIEW }; // タスクタブの絞り込み・並べ替え（保存しない）
+let nodeHideDone = false; // 場面の詳細で「完了を隠す」
 let editingId = null;
+let notes = loadNotes();
+let cloud = null; // 共有サービスとの接続（設定がなければ null）
+let session = null; // ログイン中なら共有モード。null ならこの端末だけ
 
-// 一覧の「表示の条件」（絞り込み・並べ替え）。保存はしない、画面だけの状態です。
-let view = { ...DEFAULT_VIEW };
+// ---- 選択肢 ----
 
-// ---- 画面の部品を取得 ----
-
-const form = document.querySelector("#task-form");
-const titleInput = document.querySelector("#task-title");
-const categorySelect = document.querySelector("#task-category");
-const prioritySelect = document.querySelector("#task-priority");
-const dueInput = document.querySelector("#task-due");
-
-const list = document.querySelector("#task-list");
-
-const editDialog = document.querySelector("#edit-dialog");
-const editForm = document.querySelector("#edit-form");
-const editTitleInput = document.querySelector("#edit-title");
-const editCancelButton = document.querySelector("#edit-cancel");
-
-// ---- 選択肢のセット ----
-
-fillSelect(categorySelect, CATEGORIES);
-fillSelect(prioritySelect, PRIORITIES);
-prioritySelect.value = "medium"; // 優先度の初期値は「中」
-
-// 絞り込み用の選択肢には、先頭に「すべて」を足す
+const NONE = { value: "0", label: "なし" };
+const nodeOptions = NODES.map((n) => ({ value: String(n.id), label: `場面${n.id} ${n.title}` }));
 const ALL = { value: "all", label: "すべて" };
-fillSelect(document.querySelector("#filter-status"), [ALL, ...STATUSES]);
-fillSelect(document.querySelector("#filter-category"), [ALL, ...CATEGORIES]);
-fillSelect(document.querySelector("#sort-select"), SORTS);
 
-fillSelect(document.querySelector("#edit-category"), CATEGORIES);
-fillSelect(document.querySelector("#edit-priority"), PRIORITIES);
-fillSelect(document.querySelector("#edit-status"), STATUSES);
+fillSelect($("#task-category"), CATEGORIES);
+fillSelect($("#task-priority"), PRIORITIES);
+fillSelect($("#task-node"), [NONE, ...nodeOptions]);
+fillSelect($("#node-new-category"), CATEGORIES);
+fillSelect($("#edit-category"), CATEGORIES);
+fillSelect($("#edit-priority"), PRIORITIES);
+fillSelect($("#edit-status"), STATUSES);
+fillSelect($("#edit-node"), [NONE, ...nodeOptions]);
+fillSelect($("#filter-status"), [ALL, ...STATUSES]);
+fillSelect($("#filter-category"), [ALL, ...CATEGORIES]);
+fillSelect($("#filter-node"), [ALL, { value: "0", label: "場面なし" }, ...nodeOptions]);
+fillSelect($("#sort-select"), SORTS);
+$("#task-priority").value = "medium";
 
-// ---- 共通の処理 ----
+// ---- 画面の切り替え（URLの # で管理：#/tasks, #/map, #/map/3） ----
 
-// 画面を描き直します。「全タスク → 絞り込み・並べ替え → 表示」の順に進みます。
-// 期限切れの判定は今日の日付で変わるので、描き直すたびに今日を調べ直します。
-function render(flash = {}) {
-  const today = getTodayString();
-  renderTaskList(applyView(tasks, view, today), {
-    flash,
-    today,
-    totalCount: tasks.length,
-    isFiltered: isViewFiltered(view),
-  });
-  // 通知バッジは、絞り込みに関係なく「全タスクのうちの期限切れ」を数える
-  renderOverdueBadge(countOverdue(tasks, today), view.overdueOnly);
-
-  // 進捗ゲージとグラフも、絞り込みに関係なく「全タスク」で集計する
-  const stats = computeStats(tasks, today);
-  renderHero(stats);
-  renderCharts(stats);
+function getRoute() {
+  const [, tab, id] = location.hash.match(/^#\/(tasks|map)(?:\/(\d+))?$/) ?? [];
+  const node = NODES.find((n) => n.id === Number(id));
+  return { tab: tab ?? "tasks", node: tab === "map" ? node : undefined };
 }
 
-// タスクの一覧を新しい内容に置き換えて、保存して、画面を描き直します。
-// 保存できたら true、できなかったら false を返します。
-function commit(nextTasks, flash) {
-  tasks = nextTasks;
-  const saved = saveTasks(tasks);
-  render(flash);
-  if (!saved) {
-    showToast("保存できませんでした。ブラウザの設定を確認してください。");
+let shownKey = "";
+
+function render(flash = {}) {
+  const today = getTodayString();
+  const stats = computeStats(tasks, today);
+  const { tab, node } = getRoute();
+
+  renderHero(stats);
+  renderStatus(tasks, stats, today);
+  renderOverdueBadge(countOverdue(tasks, today), view.overdueOnly);
+
+  // タブと表示範囲
+  for (const button of document.querySelectorAll(".tabs [role=tab]")) {
+    const selected = button.dataset.view === tab;
+    button.setAttribute("aria-selected", String(selected));
+    button.tabIndex = selected ? 0 : -1;
   }
+  $("#view-tasks").hidden = tab !== "tasks";
+  $("#view-map").hidden = tab !== "map";
+  $("#map-overview").hidden = !!node;
+  $("#map-detail").hidden = !node;
+
+  if (tab === "tasks") {
+    renderTasksView(applyView(tasks, view, today), { today, flash, totalCount: tasks.length, isFiltered: isViewFiltered(view) });
+  } else if (node) {
+    const nodeTasks = tasks.filter((t) => t.node === node.id);
+    const shown = applyView(nodeTasks, { ...DEFAULT_VIEW, hideDone: nodeHideDone, sort: "priority" }, today);
+    renderNodeDetail(node, stats, nodeTasks, shown, { today, flash, hideDone: nodeHideDone });
+    $("#node-hide-done").checked = nodeHideDone;
+  } else {
+    renderRoadmap(stats, (id) => (location.hash = `#/map/${id}`));
+    renderCharts(stats);
+  }
+
+  // 場面の詳細を開いた直後だけ、見出しにフォーカスして先頭へ戻る
+  const key = `${tab}/${node?.id ?? ""}`;
+  if (key !== shownKey) {
+    shownKey = key;
+    window.scrollTo(0, 0);
+    if (node) focusNodeTitle();
+  }
+}
+
+window.addEventListener("hashchange", () => render());
+window.matchMedia("(max-width: 720px)").addEventListener("change", () => render());
+
+$(".tabs").addEventListener("click", (event) => {
+  const button = event.target.closest("[role=tab]");
+  if (button) location.hash = `#/${button.dataset.view}`;
+});
+$(".tabs").addEventListener("keydown", (event) => {
+  if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+  const next = getRoute().tab === "tasks" ? "map" : "tasks";
+  location.hash = `#/${next}`;
+  $(`#tab-${next}`).focus();
+});
+$("#node-back").addEventListener("click", () => (location.hash = "#/map"));
+
+// ---- 保存と再描画 ----
+
+// 一覧を置き換えて、保存して、描き直す。保存できたら true。
+function commit(nextTasks, flash) {
+  const previous = tasks;
+  tasks = nextTasks;
+  const saved = session ? (cloud.syncTasks(previous, tasks).catch(onSyncError), true) : saveTasks(tasks);
+  render(flash);
+  if (!saved) showToast("保存できませんでした。ブラウザの設定を確認してください。");
   return saved;
+}
+
+function onSyncError(error) {
+  console.warn("共有に失敗しました", error);
+  showToast("共有に失敗しました。最新の状態を読み込み直します。");
+  pullAll();
 }
 
 // ---- タスクの追加 ----
 
-form.addEventListener("submit", (event) => {
-  event.preventDefault(); // ページの再読み込みを止める
-
-  const input = {
-    title: titleInput.value,
-    category: categorySelect.value,
-    priority: prioritySelect.value,
-    dueDate: dueInput.value,
-  };
-
-  const errorMessage = validateInput(input);
-  if (errorMessage !== "") {
-    showFormError(errorMessage);
-    shake(titleInput);
-    titleInput.focus();
-    return;
+function submitTask({ input, errorSelector, make }) {
+  const data = make();
+  const message = validateInput(data);
+  if (message) {
+    showError(errorSelector, input, message);
+    shake($(input));
+    $(input).focus();
+    return null;
   }
+  showError(errorSelector, input, "");
+  const task = createTask(data);
+  return commit(addTask(tasks, task), { id: task.id, kind: "added" }) ? task : null;
+}
 
-  showFormError("");
-  const task = createTask(input);
-  if (commit(addTask(tasks, task), { id: task.id, kind: "added" })) {
-    // 絞り込み中だと、追加したタスクが見えないことがあるので、そのときは理由を伝える
-    const isVisible = applyView(tasks, view, getTodayString()).some((item) => item.id === task.id);
-    showToast(isVisible ? "タスクを追加しました" : "追加しました（いまの絞り込みでは表示されません）");
+$("#task-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  const task = submitTask({
+    input: "#task-title",
+    errorSelector: "#form-error",
+    make: () => ({ title: $("#task-title").value, category: $("#task-category").value, priority: $("#task-priority").value, dueDate: $("#task-due").value, node: $("#task-node").value }),
+  });
+  if (task) {
+    // 絞り込み中は、追加したタスクが見えないことがあるので、理由を伝える
+    const visible = applyView(tasks, view, getTodayString()).some((t) => t.id === task.id);
+    showToast(visible ? "タスクを追加しました" : "追加しました（いまの絞り込みでは表示されません）");
   }
-
-  // 次の入力に備えて、タイトルと期限だけを空にする
-  titleInput.value = "";
-  dueInput.value = "";
-  titleInput.focus();
+  if (!validateInput({ title: $("#task-title").value })) {
+    $("#task-title").value = "";
+    $("#task-due").value = "";
+  }
+  $("#task-title").focus();
 });
 
-// ---- 一覧の中の操作（完了チェック・状態の変更・編集・削除） ----
-// ボタンを1つずつ監視せず、一覧（ul）全体で操作を受け取ります（イベント委譲）。
-// こうしておくと、タスクが増えても、描き直しても、そのまま動きます。
-
-list.addEventListener("click", (event) => {
-  const button = event.target.closest("[data-action]");
-  const item = event.target.closest(".task-item");
-  if (!button || !item) {
-    return;
+$("#node-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  const { node } = getRoute();
+  const task = submitTask({
+    input: "#node-new-title",
+    errorSelector: "#node-error",
+    make: () => ({ title: $("#node-new-title").value, category: $("#node-new-category").value, priority: "medium", dueDate: "", node: node.id }),
+  });
+  if (task) {
+    showToast("タスクを追加しました");
+    $("#node-new-title").value = "";
   }
-
-  const id = item.dataset.id;
-  switch (button.dataset.action) {
-    case "toggle-done":
-      handleToggleDone(id);
-      break;
-    case "edit":
-      handleEdit(id);
-      break;
-    case "delete":
-      handleDelete(id);
-      break;
-  }
+  $("#node-new-title").focus();
 });
 
-list.addEventListener("change", (event) => {
-  const select = event.target.closest('select[data-action="status"]');
-  const item = event.target.closest(".task-item");
-  if (!select || !item) {
-    return;
-  }
-  handleStatusChange(item.dataset.id, select.value);
-});
+// ---- 一覧の操作（2つの一覧で共通。イベント委譲） ----
 
-// 完了⇔未完了の切り替え
-function handleToggleDone(id) {
-  const index = findTaskIndex(tasks, id);
-  if (index === -1) {
-    return;
-  }
-  const becameDone = tasks[index].status !== "done";
-  commit(toggleDone(tasks, id), becameDone ? { id, kind: "completed" } : {});
+function bindList(list) {
+  list.addEventListener("click", (event) => {
+    const button = event.target.closest("[data-action]");
+    const id = event.target.closest(".task-item")?.dataset.id;
+    if (!button || !id) return;
+    ({ "toggle-done": toggleOne, edit: editOne, delete: deleteOne })[button.dataset.action]?.(id);
+  });
+  list.addEventListener("change", (event) => {
+    const select = event.target.closest('select[data-action="status"]');
+    const id = event.target.closest(".task-item")?.dataset.id;
+    if (select && id) setStatus(id, select.value);
+  });
+}
+bindList($("#task-list"));
+bindList($("#node-list"));
+
+const completedFlash = (id, before, after) => (after === "done" && before !== "done" ? { id, kind: "completed" } : {});
+
+function toggleOne(id) {
+  const task = tasks.find((t) => t.id === id);
+  if (!task) return;
+  commit(toggleDone(tasks, id), completedFlash(id, task.status, task.status === "done" ? "doing" : "done"));
   focusTaskAction(id, "toggle-done");
 }
 
-// 状態（未着手・作業中・完了）の変更
-function handleStatusChange(id, status) {
-  const index = findTaskIndex(tasks, id);
-  if (index === -1) {
-    return;
-  }
-  const becameDone = status === "done" && tasks[index].status !== "done";
-  commit(updateTask(tasks, id, { status }), becameDone ? { id, kind: "completed" } : {});
+function setStatus(id, status) {
+  const task = tasks.find((t) => t.id === id);
+  if (!task) return;
+  commit(updateTask(tasks, id, { status }), completedFlash(id, task.status, status));
   focusTaskAction(id, "status");
 }
 
-// 削除。確認ダイアログではなく、「元に戻す」ボタンつきのトーストで知らせます。
-// 元に戻せるのは、直前に削除した1件だけです。
-function handleDelete(id) {
+// 削除は確認ダイアログではなく、「元に戻す」付きのトースト（戻せるのは直前の1件）
+function deleteOne(id) {
   const index = findTaskIndex(tasks, id);
-  if (index === -1) {
-    return;
-  }
+  if (index === -1) return;
   const removed = tasks[index];
-
-  const saved = commit(deleteTask(tasks, id));
-  if (!saved) {
-    return;
-  }
-
+  if (!commit(deleteTask(tasks, id))) return;
   showToast("タスクを削除しました", {
     actionLabel: "元に戻す",
-    onAction: () => {
-      // 元の位置に差し込む
-      if (commit(insertTaskAt(tasks, removed, index), { id: removed.id, kind: "added" })) {
-        showToast("元に戻しました");
-      }
-    },
+    onAction: () => commit(insertTaskAt(tasks, removed, index), { id: removed.id, kind: "added" }) && showToast("元に戻しました"),
   });
 }
 
 // ---- 編集ダイアログ ----
 
-function handleEdit(id) {
-  const index = findTaskIndex(tasks, id);
-  if (index === -1) {
-    return;
-  }
+function editOne(id) {
+  const task = tasks.find((t) => t.id === id);
+  if (!task) return;
   editingId = id;
-  openEditDialog(tasks[index]);
+  openEditDialog(task);
 }
 
-editForm.addEventListener("submit", (event) => {
+$("#edit-form").addEventListener("submit", (event) => {
   event.preventDefault();
-  if (editingId === null) {
-    return;
-  }
-
   const id = editingId;
-  const index = findTaskIndex(tasks, id);
-  if (index === -1) {
-    // 編集中に、別のタブで削除された場合など
+  const task = tasks.find((t) => t.id === id);
+  if (!task) {
     closeEditDialog();
     showToast("このタスクは見つかりませんでした");
     return;
   }
-
   const input = readEditForm();
-  const errorMessage = validateInput(input);
-  if (errorMessage !== "") {
-    showEditError(errorMessage);
-    shake(editTitleInput);
-    editTitleInput.focus();
+  const message = validateInput(input);
+  if (message) {
+    showError("#edit-error", "#edit-title", message);
+    shake($("#edit-title"));
+    $("#edit-title").focus();
     return;
   }
-
-  const becameDone = input.status === "done" && tasks[index].status !== "done";
   closeEditDialog();
-  if (commit(updateTask(tasks, id, input), becameDone ? { id, kind: "completed" } : {})) {
-    showToast("タスクを更新しました");
-  }
+  if (commit(updateTask(tasks, id, input), completedFlash(id, task.status, input.status))) showToast("タスクを更新しました");
   focusTaskAction(id, "edit");
 });
 
-editCancelButton.addEventListener("click", closeEditDialog);
+$("#edit-cancel").addEventListener("click", closeEditDialog);
+$("#edit-dialog").addEventListener("close", () => (editingId = null));
 
-// どんな閉じ方（キャンセル・Escキー・保存）でも、編集中の印を消す
-editDialog.addEventListener("close", () => {
-  editingId = null;
-});
+// 暗い背景を押したら閉じる（文字選択の途中で外へ出ただけのときは閉じない）
+let pressedBackdrop = false;
+$("#edit-dialog").addEventListener("pointerdown", (event) => (pressedBackdrop = event.target === $("#edit-dialog")));
+$("#edit-dialog").addEventListener("click", (event) => event.target === $("#edit-dialog") && pressedBackdrop && closeEditDialog());
 
-// ダイアログの外側（暗い背景）を押したら閉じる。
-// 文字を選択しようとして、外でマウスを離しただけのときは閉じないよう、押し始めの場所も確認する。
-let pressStartedOnBackdrop = false;
-editDialog.addEventListener("pointerdown", (event) => {
-  pressStartedOnBackdrop = event.target === editDialog;
-});
-editDialog.addEventListener("click", (event) => {
-  if (event.target === editDialog && pressStartedOnBackdrop) {
-    closeEditDialog();
-  }
-});
+// ---- 絞り込み・並べ替え・サンプル取り込み ----
 
-// ---- 絞り込み・並べ替え ----
-
-const toolbar = document.querySelector("#toolbar");
-
-// 入力欄が変わるたびに、条件を読み取って描き直す（キーワードは1文字ごとに反映）
-toolbar.addEventListener("input", () => {
+$("#toolbar").addEventListener("input", () => {
   view = { ...view, ...readToolbar() };
   render();
 });
 
-// 「絞り込みを解除」：並べ替え以外の条件を、初期状態に戻す
-document.querySelector("#filter-reset").addEventListener("click", () => {
+$("#filter-reset").addEventListener("click", () => {
   view = { ...DEFAULT_VIEW, sort: view.sort };
   writeToolbar(view);
   render();
-  document.querySelector("#filter-keyword").focus();
+  $("#filter-keyword").focus();
 });
 
-// 通知バッジ：押すたびに「期限切れだけ表示」を入り切りする
-document.querySelector("#overdue-button").addEventListener("click", () => {
+$("#overdue-button").addEventListener("click", () => {
   view = { ...view, overdueOnly: !view.overdueOnly };
+  if (getRoute().tab !== "tasks") location.hash = "#/tasks";
+  else render();
+});
+
+$("#node-hide-done").addEventListener("change", (event) => {
+  nodeHideDone = event.target.checked;
   render();
 });
 
-// 日付をまたいだあとに、タブへ戻ってきたとき、期限切れの表示を最新にする
-document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState === "visible") {
-    render();
+$("#seed-import").addEventListener("click", () => {
+  const previous = tasks;
+  const { tasks: next, count } = importSeedTasks(tasks);
+  if (count === 0) return showToast("シナリオ資料のタスクは、すべて追加済みです");
+  if (commit(next)) showToast(`${count}件のタスクを追加しました`, { actionLabel: "元に戻す", onAction: () => commit(previous) });
+});
+
+// ---- 書置き ----
+
+$("#note-author").value = loadAuthor();
+
+$("#note-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  const message = validateNote($("#note-text").value);
+  showError("#note-error", "#note-text", message);
+  if (message) {
+    shake($("#note-text"));
+    $("#note-text").focus();
+    return;
+  }
+  const author = $("#note-author").value;
+  notes = addNote(notes, author, $("#note-text").value);
+  saveAuthor($("#note-author").value.trim());
+  if (session) cloud.addNote(notes.at(-1)).catch(() => (showToast("書置きを送れませんでした。"), pullAll()));
+  else if (!saveNotes(notes)) showToast("書置きを保存できませんでした。");
+  $("#note-text").value = "";
+  renderNotes(notes, { scroll: true });
+  $("#note-text").focus();
+});
+
+$("#note-list").addEventListener("click", (event) => {
+  const id = event.target.closest("[data-action=delete-note]") && event.target.closest(".note")?.dataset.id;
+  if (!id) return;
+  notes = deleteNote(notes, id);
+  if (session) cloud.removeNote(id).catch(() => (showToast("削除できませんでした。"), pullAll()));
+  else saveNotes(notes);
+  renderNotes(notes);
+});
+
+// ---- デザイン案 ----
+
+let designs = [];
+const channel = "BroadcastChannel" in window ? new BroadcastChannel("game-dev-tracker") : null;
+
+async function refreshDesigns() {
+  try {
+    designs = session ? await cloud.listDesigns() : await listDesigns();
+  } catch {
+    designs = [];
+    showToast("画像の保存領域を開けませんでした。");
+  }
+  renderGallery(designs);
+}
+channel?.addEventListener("message", refreshDesigns);
+
+$("#design-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const file = $("#design-file").files[0];
+  const submit = $("#design-form button[type=submit]");
+  if (!file) return showError("#design-error", "#design-file", "画像を選んでください。");
+  showError("#design-error", "#design-file", "");
+  submit.disabled = true;
+  try {
+    if (designs.length >= DESIGN_LIMIT) throw new Error(`保存できるのは${DESIGN_LIMIT}枚までです。古い案を削除してください。`);
+    const blob = await prepareImage(file);
+    const design = newDesign(blob, $("#design-caption").value, $("#note-author").value);
+    if (session) await cloud.addDesign(design);
+    else await putDesign(design);
+    $("#design-form").reset();
+    await refreshDesigns();
+    channel?.postMessage("designs");
+    showToast("デザイン案を追加しました");
+  } catch (error) {
+    showError("#design-error", "#design-file", error?.message?.includes("画像") || error?.message?.includes("まで") ? error.message : "画像を保存できませんでした。");
+  } finally {
+    submit.disabled = false;
   }
 });
 
-// ---- 別のタブで変更されたとき ----
-// 同じアプリを2つのタブで開いていても、片方の変更がもう片方に反映されるようにします。
+$("#design-list").addEventListener("click", (event) => {
+  const id = event.target.closest(".design-thumb")?.dataset.id;
+  const design = designs.find((d) => d.id === id);
+  if (design) openDesign(design);
+});
 
-window.addEventListener("storage", (event) => {
-  if (event.key !== null && event.key !== STORAGE_KEY) {
-    return; // このアプリと関係ない保存データの変更は無視
+$("#design-close").addEventListener("click", closeDesign);
+$("#design-dialog").addEventListener("close", closeDesign);
+$("#design-dialog").addEventListener("click", (event) => event.target === $("#design-dialog") && closeDesign());
+
+$("#design-delete").addEventListener("click", async () => {
+  const removed = designs.find((d) => d.id === $("#design-delete").dataset.id);
+  if (!removed) return;
+  closeDesign();
+  try {
+    await (session ? cloud.removeDesign(removed.id) : removeDesign(removed.id));
+    await refreshDesigns();
+    channel?.postMessage("designs");
+    showToast("デザイン案を削除しました", session ? {} : {
+      actionLabel: "元に戻す",
+      onAction: async () => {
+        await putDesign(removed);
+        await refreshDesigns();
+        channel?.postMessage("designs");
+        showToast("元に戻しました");
+      },
+    });
+  } catch {
+    showToast("削除できませんでした。");
   }
+});
+
+// ---- 共有（ログイン・読み込み・更新） ----
+
+const pullTasks = async () => {
+  tasks = await cloud.listTasks();
+  render();
+  if (editingId !== null && findTaskIndex(tasks, editingId) === -1) closeEditDialog();
+};
+const pullNotes = async () => {
+  notes = await cloud.listNotes();
+  renderNotes(notes, { scroll: true });
+};
+
+async function pullAll() {
+  if (!session) return;
+  try {
+    await Promise.all([pullTasks(), pullNotes(), refreshDesigns()]);
+  } catch (error) {
+    console.warn("共有データを読み込めませんでした", error);
+    showToast("共有データを読み込めませんでした。");
+  }
+}
+
+let refreshTimer = 0;
+function scheduleRefresh(table) {
+  if (!session) return;
+  clearTimeout(refreshTimer);
+  refreshTimer = setTimeout(() => ({ tasks: pullTasks, notes: pullNotes, designs: refreshDesigns })[table]?.().catch(() => {}), 300);
+}
+
+function updateAuthUi() {
+  $("#auth-box").hidden = !cloud;
+  $("#auth-state").textContent = session ? `共有中：${session.user.email}` : "この端末のみ";
+  $("#auth-button").textContent = session ? "ログアウト" : "ログイン";
+  $("#note-hint").textContent = session ? "チーム全員に共有されます。" : "この端末のブラウザ内にだけ保存されます。";
+  $("#import-local").hidden = !(session && loadTasks().length);
+}
+
+async function handleSession(next) {
+  if (next && !session) {
+    session = next;
+    updateAuthUi();
+    await pullAll();
+  } else if (!next && session) {
+    session = null;
+    tasks = loadTasks();
+    notes = loadNotes();
+    updateAuthUi();
+    render();
+    renderNotes(notes, { scroll: true });
+    refreshDesigns();
+  } else {
+    session = next;
+  }
+}
+
+$("#auth-button").addEventListener("click", async () => {
+  if (session) return void (await cloud.signOut());
+  $("#login-message").hidden = true;
+  $("#login-dialog").showModal();
+  $("#login-email").focus();
+});
+$("#login-cancel").addEventListener("click", () => $("#login-dialog").close());
+$("#login-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const email = $("#login-email").value.trim();
+  const message = $("#login-message");
+  message.hidden = false;
+  message.classList.remove("is-ok");
+  if (!/^\S+@\S+\.\S+$/.test(email)) return void (message.textContent = "メールアドレスを入力してください。");
+  const submit = $("#login-form button[type=submit]");
+  submit.disabled = true;
+  try {
+    await cloud.sendLoginLink(email);
+    message.classList.add("is-ok");
+    message.textContent = "ログイン用のリンクをメールで送りました。このブラウザでリンクを開いてください。";
+  } catch (error) {
+    message.textContent = /not allowed|not found|signups/i.test(error?.message ?? "") ? "このメールアドレスは招待されていません。管理者に招待を頼んでください。" : "送れませんでした。しばらくしてからもう一度お試しください。";
+  } finally {
+    submit.disabled = false;
+  }
+});
+
+$("#import-local").addEventListener("click", () => {
+  const known = new Set(tasks.map((t) => t.id));
+  const extra = loadTasks().filter((t) => !known.has(t.id));
+  if (extra.length === 0) return showToast("取り込めるタスクはありません。");
+  commit([...tasks, ...extra]);
+  showToast(`この端末の${extra.length}件のタスクをチームに取り込みました`);
+});
+
+async function boot() {
+  try {
+    cloud = await connectCloud();
+    session = await cloud.getSession();
+  } catch (error) {
+    console.warn("共有サービスに接続できませんでした", error);
+    cloud = null;
+    showToast("共有サービスに接続できませんでした。この端末だけで動きます。");
+  }
+  if (location.search.includes("code=")) history.replaceState(null, "", location.pathname + location.hash);
+  updateAuthUi();
+  if (session) await pullAll();
+  else {
+    render();
+    renderNotes(notes, { scroll: true });
+    refreshDesigns();
+  }
+  if (!cloud) return;
+  cloud.onSession(handleSession);
+  cloud.subscribe(scheduleRefresh);
+  setInterval(() => document.visibilityState === "visible" && session && !cloud.isBusy() && pullAll(), 30000);
+}
+
+// 日付をまたいだあとにタブへ戻ったときや、別のタブでの変更を反映する
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState !== "visible") return;
+  render();
+  if (session) pullAll();
+});
+window.addEventListener("storage", (event) => {
+  if (session) return; // 共有モードでは、この端末の保存は見ない
+  if (event.key === NOTES_KEY) {
+    notes = loadNotes();
+    renderNotes(notes, { scroll: true });
+    return;
+  }
+  if (event.key !== null && event.key !== STORAGE_KEY) return;
   tasks = loadTasks();
   render();
-  if (editingId !== null && findTaskIndex(tasks, editingId) === -1) {
-    closeEditDialog();
-  }
+  if (editingId !== null && findTaskIndex(tasks, editingId) === -1) closeEditDialog();
 });
 
-// ---- 最初の表示 ----
-render();
+if (cloudConfigured) {
+  boot();
+} else {
+  updateAuthUi();
+  render();
+  renderNotes(notes, { scroll: true });
+  refreshDesigns();
+}

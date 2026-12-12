@@ -3,38 +3,71 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#0a1012" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="icon" href="/icon-192.png" />
     <title>Game Dev Tracker</title>
-    <!-- フォント：見出しと数字は Dela Gothic One、本文は Zen Kaku Gothic New（読み込めないときは標準の書体になります） -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap"
+      href="https://fonts.googleapis.com/css2?family=DotGothic16&family=Press+Start+2P&display=swap"
       rel="stylesheet"
     />
   </head>
   <body>
+    <div class="layout">
+    <aside class="side side-left" aria-label="書置き">
+      <section class="panel panel-red" id="board">
+        <h2>書置き</h2>
+        <p id="note-hint" class="side-hint">この端末のブラウザ内にだけ保存されます。</p>
+        <ul id="note-list" class="note-list"></ul>
+        <p id="note-empty" class="empty-message">まだ書置きはありません。</p>
+        <form id="note-form" class="note-form" novalidate>
+          <label class="field"><span>名前</span><input id="note-author" type="text" maxlength="12" autocomplete="off" placeholder="名無し" /></label>
+          <label class="field"><span>メッセージ</span><input id="note-text" type="text" maxlength="200" autocomplete="off" placeholder="例：扉のモデル、確認お願いします" /></label>
+          <button type="submit" class="btn-primary">書き残す</button>
+        </form>
+        <p id="note-error" class="form-error" role="alert" hidden></p>
+      </section>
+
+      <section class="panel panel-cyan" id="gallery">
+        <h2>デザイン案</h2>
+        <p class="side-hint">画像を選んで一言を添えると、ここに並びます。押すと大きく表示します。</p>
+        <ul id="design-list" class="design-list"></ul>
+        <p id="design-empty" class="empty-message">まだデザイン案はありません。</p>
+        <form id="design-form" class="note-form" novalidate>
+          <label class="field"><span>画像</span><input id="design-file" type="file" accept="image/png,image/jpeg,image/webp,image/gif" /></label>
+          <label class="field"><span>一言</span><input id="design-caption" type="text" maxlength="60" autocomplete="off" placeholder="例：メインメニュー案2" /></label>
+          <button type="submit" class="btn-primary">追加する</button>
+        </form>
+        <p id="design-error" class="form-error" role="alert" hidden></p>
+      </section>
+    </aside>
+
     <main class="app">
       <header class="app-header">
         <div>
           <h1>Game Dev Tracker</h1>
-          <p class="app-subtitle">Unityゲーム制作のタスクを管理する</p>
+          <p class="app-subtitle">Unityゲーム制作の進捗を管理する</p>
         </div>
-
-        <!-- 通知バッジ：期限切れのタスクの数。押すと期限切れだけを表示する -->
-        <button type="button" id="overdue-button" class="overdue-button" aria-pressed="false" disabled>
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M6 9a6 6 0 0 1 12 0c0 6 2.5 7.5 2.5 7.5h-17S6 15 6 9z" />
-            <path d="M10 20a2 2 0 0 0 4 0" />
-          </svg>
-          <span id="overdue-label" class="overdue-label">期限切れ</span>
-          <span id="overdue-badge" class="overdue-badge" hidden>0</span>
-        </button>
+        <div class="header-actions">
+          <div id="auth-box" class="auth-box" hidden>
+            <span id="auth-state" class="auth-state"></span>
+            <button type="button" id="auth-button" class="btn-secondary">ログイン</button>
+          </div>
+          <button type="button" id="overdue-button" class="overdue-button" aria-pressed="false" disabled>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 21 20H3z" /><path d="M12 10v5M12 17.5v.5" /></svg>
+            <span>期限切れ</span>
+            <span id="overdue-badge" class="overdue-badge" hidden>0</span>
+          </button>
+        </div>
       </header>
 
-      <!-- 進捗ゲージ：完了数・進捗率のリング・タスク1件ごとのマス -->
-      <section id="hero" class="hero panel" aria-label="進捗">
+      <!-- 進捗ゲージ（どのタブでも表示） -->
+      <section id="hero" class="hero panel" aria-label="全体の進捗">
         <div class="hero-top">
-          <div class="hero-main">
+          <div>
             <p class="hero-label">完了したタスク</p>
             <p class="hero-count">
               <span id="hero-done" class="hero-done">0</span>
@@ -42,146 +75,161 @@
             </p>
             <p id="hero-note" class="hero-note"></p>
           </div>
-
-          <div class="ring" role="img" aria-label="進捗率">
-            <svg viewBox="0 0 80 80" aria-hidden="true">
-              <circle class="ring-track" cx="40" cy="40" r="34" />
-              <circle id="hero-ring-bar" class="ring-bar" cx="40" cy="40" r="34" />
-              <path class="ring-check" d="M26 41l10 10 18-21" />
-            </svg>
-            <span id="hero-rate" class="ring-rate">0%</span>
-          </div>
+          <p class="hero-rate" role="img" aria-label="進捗率"><span id="hero-rate">0%</span></p>
         </div>
-
         <div id="hero-segments" class="segments" role="img"></div>
       </section>
 
-      <!-- タスク追加フォーム -->
-      <section class="panel">
-        <h2>タスクを追加</h2>
-        <form id="task-form" class="task-form" novalidate>
-          <label class="field field-title float">
-            <input
-              id="task-title"
-              name="title"
-              type="text"
-              placeholder="例：敵AIの実装"
-              maxlength="100"
-              autocomplete="off"
-            />
-            <span>タイトル</span>
-          </label>
+      <nav class="tabs" role="tablist" aria-label="表示の切り替え">
+        <button type="button" role="tab" id="tab-tasks" data-view="tasks" aria-controls="view-tasks" aria-selected="true">タスク</button>
+        <button type="button" role="tab" id="tab-map" data-view="map" aria-controls="view-map" aria-selected="false" tabindex="-1">進捗</button>
+      </nav>
 
-          <label class="field">
-            <span>カテゴリー</span>
-            <select id="task-category" name="category"></select>
-          </label>
+      <!-- タスクタブ -->
+      <div id="view-tasks" role="tabpanel" aria-labelledby="tab-tasks">
+        <section class="panel">
+          <h2>タスクを追加</h2>
+          <form id="task-form" class="task-form" novalidate>
+            <label class="field field-title float">
+              <input id="task-title" type="text" placeholder="例：敵AIの実装" maxlength="100" autocomplete="off" />
+              <span>タイトル</span>
+            </label>
+            <label class="field"><span>カテゴリー</span><select id="task-category"></select></label>
+            <label class="field"><span>場面</span><select id="task-node"></select></label>
+            <label class="field"><span>優先度</span><select id="task-priority"></select></label>
+            <label class="field"><span>期限</span><input id="task-due" type="date" /></label>
+            <button type="submit" class="btn-primary">追加</button>
+          </form>
+          <p id="form-error" class="form-error" role="alert" hidden></p>
+        </section>
 
-          <label class="field">
-            <span>優先度</span>
-            <select id="task-priority" name="priority"></select>
-          </label>
+        <section class="panel">
+          <div class="panel-head">
+            <h2>タスク一覧 <span id="task-count" class="count"></span></h2>
+            <span class="head-actions"><button type="button" id="import-local" class="btn-text" hidden>この端末のタスクをチームに取り込む</button><button type="button" id="seed-import" class="btn-text">シナリオ資料のタスクを追加</button></span>
+          </div>
 
-          <label class="field">
-            <span>期限</span>
-            <input id="task-due" name="dueDate" type="date" />
-          </label>
+          <div id="toolbar" class="toolbar">
+            <label class="field field-search float">
+              <input id="filter-keyword" type="search" placeholder="タイトルで探す" autocomplete="off" />
+              <span>キーワード</span>
+            </label>
+            <label class="field"><span>状態</span><select id="filter-status"></select></label>
+            <label class="field"><span>カテゴリー</span><select id="filter-category"></select></label>
+            <label class="field"><span>場面</span><select id="filter-node"></select></label>
+            <label class="field"><span>並べ替え</span><select id="sort-select"></select></label>
+            <label class="switch">
+              <input id="filter-hide-done" type="checkbox" role="switch" />
+              <span class="switch-track" aria-hidden="true"></span>
+              <span>完了を隠す</span>
+            </label>
+            <button type="button" id="filter-reset" class="btn-text" hidden>絞り込みを解除</button>
+          </div>
 
-          <button type="submit" class="btn-primary">追加</button>
-        </form>
-        <p id="form-error" class="form-error" role="alert" hidden></p>
-      </section>
+          <ul id="task-list" class="task-list"></ul>
+          <p id="empty-message" class="empty-message" hidden></p>
+        </section>
+      </div>
 
-      <!-- タスク一覧 -->
-      <section class="panel">
-        <h2>タスク一覧 <span id="task-count" class="count"></span></h2>
+      <!-- 進捗タブ -->
+      <div id="view-map" role="tabpanel" aria-labelledby="tab-map" hidden>
+        <div id="map-overview">
+          <section class="panel">
+            <h2>ロードマップ</h2>
+            <p class="map-hint">アイコンを押すと、その場面の進捗とタスクを見られます。</p>
+            <div id="roadmap" class="roadmap"></div>
+          </section>
 
-        <!-- 絞り込み・並べ替え -->
-        <div id="toolbar" class="toolbar">
-          <label class="field field-search float">
-            <input id="filter-keyword" type="search" placeholder="タイトルで探す" autocomplete="off" />
-            <span>キーワード</span>
-          </label>
+          <section class="panel">
+            <h2>進捗の内訳</h2>
+            <p id="chart-empty" class="empty-message">タスクを追加すると、グラフが表示されます。</p>
+            <div id="chart-body" class="chart-body" hidden>
+              <figure class="chart-box">
+                <figcaption>状態の内訳</figcaption>
+                <div id="chart-status" class="cat-bars" role="img"></div>
+              </figure>
+              <figure class="chart-box">
+                <figcaption>カテゴリー別の進み具合</figcaption>
+                <div id="chart-category" class="cat-bars" role="img"></div>
+              </figure>
+            </div>
+          </section>
+        </div>
 
-          <label class="field">
-            <span>状態</span>
-            <select id="filter-status"></select>
-          </label>
+        <!-- 場面の詳細 -->
+        <section id="map-detail" class="panel detail" hidden>
+          <button type="button" id="node-back" class="btn-text">← ロードマップに戻る</button>
+          <header class="detail-head">
+            <span id="node-icon" class="detail-icon"></span>
+            <div>
+              <p id="node-chapter" class="detail-chapter"></p>
+              <h2 id="node-title" class="detail-title" tabindex="-1"></h2>
+            </div>
+          </header>
+          <p id="node-summary" class="detail-summary"></p>
 
-          <label class="field">
-            <span>カテゴリー</span>
-            <select id="filter-category"></select>
-          </label>
+          <div class="detail-progress">
+            <div id="node-bar" class="meter" role="img"></div>
+            <p id="node-stats" class="detail-stats"></p>
+          </div>
+          <div id="node-cats" class="cat-bars"></div>
 
-          <label class="field">
-            <span>並べ替え</span>
-            <select id="sort-select"></select>
-          </label>
+          <div id="node-pending-box" hidden>
+            <h3>決まっていないこと</h3>
+            <ul id="node-pending" class="pending"></ul>
+          </div>
 
-          <!-- トグルスイッチ：本体は <input type="checkbox">。見た目だけをCSSで作っています -->
-          <label class="switch">
-            <input id="filter-hide-done" type="checkbox" role="switch" />
+          <h3>この場面のタスク</h3>
+          <form id="node-form" class="task-form" novalidate>
+            <label class="field field-title float">
+              <input id="node-new-title" type="text" placeholder="例：扉のモデルを作る" maxlength="100" autocomplete="off" />
+              <span>タスクを追加</span>
+            </label>
+            <label class="field"><span>カテゴリー</span><select id="node-new-category"></select></label>
+            <button type="submit" class="btn-primary">追加</button>
+          </form>
+          <p id="node-error" class="form-error" role="alert" hidden></p>
+          <label class="switch detail-switch">
+            <input id="node-hide-done" type="checkbox" role="switch" />
             <span class="switch-track" aria-hidden="true"></span>
-            <span class="switch-text">完了を隠す</span>
+            <span>完了を隠す</span>
           </label>
-
-          <button type="button" id="filter-reset" class="btn-text filter-reset" hidden>絞り込みを解除</button>
-        </div>
-
-        <ul id="task-list" class="task-list"></ul>
-        <p id="empty-message" class="empty-message" hidden></p>
-      </section>
-      <!-- 進捗のグラフ（Chart.js） -->
-      <section id="chart-panel" class="panel">
-        <h2>進捗の内訳</h2>
-        <p id="chart-empty" class="empty-message">タスクを追加すると、グラフが表示されます。</p>
-        <div id="chart-body" class="chart-body" hidden>
-          <figure class="chart-box">
-            <figcaption>状態の内訳</figcaption>
-            <div class="chart-canvas"><canvas id="chart-status" role="img"></canvas></div>
-          </figure>
-          <figure class="chart-box">
-            <figcaption>カテゴリー別の進み具合</figcaption>
-            <div class="chart-canvas"><canvas id="chart-category" role="img"></canvas></div>
-          </figure>
-        </div>
-      </section>
+          <ul id="node-list" class="task-list"></ul>
+          <p id="node-empty" class="empty-message" hidden>この場面のタスクはまだありません。</p>
+        </section>
+      </div>
     </main>
 
-    <!-- タスクの編集ダイアログ（<dialog> はHTML標準の部品。JavaScriptの showModal() で開く） -->
+    <aside class="side side-right" aria-label="ミッション状況">
+      <section class="panel panel-amber">
+        <h2>ミッション状況</h2>
+        <h3>現在地</h3>
+        <p id="status-current" class="status-current"></p>
+        <h3>期限が近い</h3>
+        <ul id="status-due" class="status-list"></ul>
+        <p id="status-due-empty" class="empty-message">期限つきの未完了タスクはありません。</p>
+        <h3>最近の完了</h3>
+        <ul id="status-done" class="status-list"></ul>
+        <p id="status-done-empty" class="empty-message">まだ完了したタスクはありません。</p>
+      </section>
+    </aside>
+    </div>
+
     <dialog id="edit-dialog" class="edit-dialog" aria-labelledby="edit-dialog-title">
       <form id="edit-form" class="edit-form" novalidate>
         <h2 id="edit-dialog-title">タスクを編集</h2>
-
         <label class="field float">
-          <input id="edit-title" name="title" type="text" placeholder="タスクの名前" maxlength="100" autocomplete="off" />
+          <input id="edit-title" type="text" placeholder="タスクの名前" maxlength="100" autocomplete="off" />
           <span>タイトル</span>
         </label>
-
         <div class="edit-grid">
-          <label class="field">
-            <span>カテゴリー</span>
-            <select id="edit-category" name="category"></select>
-          </label>
-
-          <label class="field">
-            <span>優先度</span>
-            <select id="edit-priority" name="priority"></select>
-          </label>
-
-          <label class="field">
-            <span>状態</span>
-            <select id="edit-status" name="status"></select>
-          </label>
-
-          <label class="field">
-            <span>期限</span>
-            <input id="edit-due" name="dueDate" type="date" />
-          </label>
+          <label class="field"><span>カテゴリー</span><select id="edit-category"></select></label>
+          <label class="field"><span>場面</span><select id="edit-node"></select></label>
+          <label class="field"><span>優先度</span><select id="edit-priority"></select></label>
+          <label class="field"><span>状態</span><select id="edit-status"></select></label>
+          <label class="field"><span>期限</span><input id="edit-due" type="date" /></label>
         </div>
-
         <p id="edit-error" class="form-error" role="alert" hidden></p>
-
         <div class="dialog-actions">
           <button type="button" id="edit-cancel" class="btn-secondary">キャンセル</button>
           <button type="submit" class="btn-primary">保存</button>
@@ -189,9 +237,34 @@
       </form>
     </dialog>
 
-    <!-- トースト通知（「追加しました」などの短いお知らせ）の表示場所 -->
-    <div id="toast-area" class="toast-area" role="status" aria-live="polite"></div>
 
+
+    <dialog id="login-dialog" class="edit-dialog" aria-labelledby="login-title">
+      <form id="login-form" class="edit-form" novalidate>
+        <h2 id="login-title">チームにログイン</h2>
+        <p class="side-hint">招待されたメールアドレスを入力すると、ログイン用のリンクが届きます。リンクは、このブラウザで開いてください。</p>
+        <label class="field"><span>メールアドレス</span><input id="login-email" type="email" autocomplete="email" /></label>
+        <p id="login-message" class="form-error" role="status" hidden></p>
+        <div class="dialog-actions">
+          <button type="button" id="login-cancel" class="btn-secondary">閉じる</button>
+          <button type="submit" class="btn-primary">リンクを送る</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="design-dialog" class="design-dialog" aria-labelledby="design-title">
+      <div class="design-view">
+        <h2 id="design-title"></h2>
+        <img id="design-image" alt="" />
+        <p id="design-meta" class="design-meta"></p>
+        <div class="dialog-actions">
+          <button type="button" id="design-delete" class="btn-secondary btn-delete">削除</button>
+          <button type="button" id="design-close" class="btn-primary">閉じる</button>
+        </div>
+      </div>
+    </dialog>
+
+    <div id="toast-area" class="toast-area" role="status" aria-live="polite"></div>
     <script type="module" src="/src/main.js"></script>
   </body>
 </html>

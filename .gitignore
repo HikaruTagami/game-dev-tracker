@@ -5,3 +5,8 @@ Thumbs.db
 *.log
 .vscode/*
 !.vscode/extensions.json
+
+# 接続情報（公開しない）
+.env
+.env.local
+.env.*.local

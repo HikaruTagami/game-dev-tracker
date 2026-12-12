@@ -1,401 +1,225 @@
-// ui.js
-// 画面（DOM）の表示に関する処理だけを書くファイルです。
-// データの中身を変える処理は tasks.js に任せます。
+// 画面（DOM）の描画。データの変更は tasks.js に任せる。
 
-import { CATEGORIES, PRIORITIES, STATUSES, daysBetween, getLabel, isOverdue } from "./tasks.js";
+import { CATEGORIES, NODES, PRIORITIES, STATUSES } from "./data.js";
+import { daysBetween, getLabel, isOverdue } from "./tasks.js";
 
-// ---- 部品づくりの小さな道具 ----
+const $ = (selector) => document.querySelector(selector);
+const el = (tag, className, text) => {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+};
 
-// <select> に選択肢（<option>）を入れます。
-export function fillSelect(selectElement, options) {
-  for (const option of options) {
-    const optionElement = document.createElement("option");
-    optionElement.value = option.value;
-    optionElement.textContent = option.label;
-    selectElement.appendChild(optionElement);
-  }
+export function fillSelect(select, options) {
+  select.replaceChildren(...options.map(({ value, label }) => Object.assign(el("option"), { value, textContent: label })));
 }
 
-const SVG_NS = "http://www.w3.org/2000/svg";
-
-// 完了チェックの「✓」マーク（SVG）を作ります。
-function createCheckIcon() {
-  const svg = document.createElementNS(SVG_NS, "svg");
-  svg.setAttribute("viewBox", "0 0 24 24");
-  svg.setAttribute("aria-hidden", "true");
-  const path = document.createElementNS(SVG_NS, "path");
-  path.setAttribute("d", "M5 12.5l4.5 4.5L19 7.5");
-  svg.appendChild(path);
-  return svg;
+// 動きを一度だけ見せたいときに使う（クラスを付け直してアニメーションをやり直す）
+export function replay(element, className) {
+  element.classList.remove(className);
+  void element.offsetWidth;
+  element.classList.add(className);
 }
 
-// 一覧の中で使う、文字つきのボタンを作ります。
-// data-action は「このボタンは何をするか」の目印で、main.js がこれを見て処理を振り分けます。
-function createActionButton(action, text, label) {
-  const button = document.createElement("button");
-  button.type = "button";
-  button.className = `btn-text btn-${action}`;
-  button.dataset.action = action;
-  button.textContent = text;
-  button.setAttribute("aria-label", label);
-  return button;
+export const shake = (element) => {
+  replay(element, "shake");
+  element.addEventListener("animationend", () => element.classList.remove("shake"), { once: true });
+};
+
+// エラー文を表示（空文字で消す）。入力欄には aria-invalid を付ける。
+export function showError(errorSelector, inputSelector, message) {
+  const error = $(errorSelector);
+  error.textContent = message;
+  error.hidden = message === "";
+  $(inputSelector).setAttribute("aria-invalid", String(message !== ""));
 }
 
 // ---- タスク一覧 ----
 
-// 期限の表示文字を作ります。例：「期限：2026-12-10（1日超過）」
+const CHECK_PATH = "M5 12.5l4.5 4.5L19 7.5";
+
 function describeDue(task, today, overdue) {
-  if (!task.dueDate) {
-    return "期限：なし";
-  }
-  if (overdue) {
-    return `期限：${task.dueDate}（${daysBetween(task.dueDate, today)}日超過）`;
-  }
-  if (task.dueDate === today && task.status !== "done") {
-    return `期限：${task.dueDate}（今日まで）`;
-  }
+  if (!task.dueDate) return "期限：なし";
+  if (overdue) return `期限：${task.dueDate}（${daysBetween(task.dueDate, today)}日超過）`;
+  if (task.dueDate === today && task.status !== "done") return `期限：${task.dueDate}（今日まで）`;
   return `期限：${task.dueDate}`;
 }
 
-// タスク1件分の <li> 要素を作ります。
-// ユーザーが入力した文字は textContent で入れる（HTMLとして解釈されないので安全）。
-function createTaskElement(task, today) {
-  const isDone = task.status === "done";
+function createTaskElement(task, today, showNode) {
+  const done = task.status === "done";
   const overdue = isOverdue(task, today);
-
-  const item = document.createElement("li");
-  item.className = `task-item priority-${task.priority}${isDone ? " is-done" : ""}${overdue ? " is-overdue" : ""}`;
+  const item = el("li", `task-item priority-${task.priority}${done ? " is-done" : ""}${overdue ? " is-overdue" : ""}`);
   item.dataset.id = task.id;
 
-  // 完了チェック（丸いボタン）
-  const check = document.createElement("button");
+  const check = el("button", "task-check");
   check.type = "button";
-  check.className = "task-check";
   check.dataset.action = "toggle-done";
-  check.setAttribute("aria-pressed", String(isDone));
-  check.setAttribute("aria-label", isDone ? `「${task.title}」を未完了に戻す` : `「${task.title}」を完了にする`);
-  check.appendChild(createCheckIcon());
+  check.setAttribute("aria-pressed", String(done));
+  check.setAttribute("aria-label", done ? `「${task.title}」を未完了に戻す` : `「${task.title}」を完了にする`);
+  check.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${CHECK_PATH}"/></svg>`;
 
-  // タイトルと、その下の情報（カテゴリー・優先度・状態・期限）
-  const body = document.createElement("div");
-  body.className = "task-body";
-
-  const title = document.createElement("p");
-  title.className = "task-title";
-  title.textContent = task.title;
-
-  const meta = document.createElement("div");
-  meta.className = "task-meta";
-
-  const category = document.createElement("span");
-  category.className = "badge";
-  category.textContent = getLabel(CATEGORIES, task.category);
-
-  const priority = document.createElement("span");
-  priority.className = `badge badge-priority-${task.priority}`;
-  priority.textContent = `優先度：${getLabel(PRIORITIES, task.priority)}`;
-
-  const status = document.createElement("select");
-  status.className = `status-select status-${task.status}`;
+  const status = el("select", `status-select status-${task.status}`);
   status.dataset.action = "status";
   status.setAttribute("aria-label", `「${task.title}」の状態`);
   fillSelect(status, STATUSES);
   status.value = task.status;
 
-  const due = document.createElement("span");
-  due.className = "task-due";
-  due.textContent = describeDue(task, today, overdue);
-  if (overdue) {
-    due.classList.add("is-overdue");
-  } else if (task.dueDate === today && !isDone) {
-    due.classList.add("is-today");
+  const due = el("span", `task-due${overdue ? " is-overdue" : task.dueDate === today && !done ? " is-today" : ""}`, describeDue(task, today, overdue));
+
+  const meta = el("div", "task-meta");
+  meta.append(el("span", `badge badge-cat-${task.category}`, getLabel(CATEGORIES, task.category)));
+  if (showNode && task.node) meta.append(el("span", "badge badge-node", `場面${task.node}`));
+  meta.append(el("span", `badge badge-priority-${task.priority}`, `優先度：${getLabel(PRIORITIES, task.priority)}`), status, due);
+
+  const body = el("div", "task-body");
+  body.append(el("p", "task-title", task.title), meta);
+
+  const actions = el("div", "task-actions");
+  for (const [action, text] of [["edit", "編集"], ["delete", "削除"]]) {
+    const button = el("button", `btn-text btn-${action}`, text);
+    button.type = "button";
+    button.dataset.action = action;
+    button.setAttribute("aria-label", `「${task.title}」を${text}`);
+    actions.append(button);
   }
-
-  meta.append(category, priority, status, due);
-  body.append(title, meta);
-
-  // 編集・削除ボタン
-  const actions = document.createElement("div");
-  actions.className = "task-actions";
-  actions.append(
-    createActionButton("edit", "編集", `「${task.title}」を編集`),
-    createActionButton("delete", "削除", `「${task.title}」を削除`),
-  );
 
   item.append(check, body, actions);
   return item;
 }
 
-// タスク一覧を描き直します。
-// 一度リストを空にして、tasks の中身を全部作り直す、というシンプルな方式です。
-// tasks には「画面に見せるタスク」（絞り込み・並べ替えのあと）を渡します。
-// options:
-//   flash      { id, kind }  そのタスクだけに動きをつける。kind は "added" / "completed"
-//   today      今日の日付（期限切れの判定に使う）
-//   totalCount 絞り込む前の、全タスクの数
-//   isFiltered 絞り込みが効いているか
-export function renderTaskList(tasks, options) {
-  const { flash = {}, today, totalCount, isFiltered } = options;
-  const list = document.querySelector("#task-list");
-  const emptyMessage = document.querySelector("#empty-message");
-  const count = document.querySelector("#task-count");
-
-  list.replaceChildren(); // 中身を空にする
-
-  for (const task of tasks) {
-    const item = createTaskElement(task, today);
-    if (flash.id === task.id && flash.kind) {
-      item.classList.add(`flash-${flash.kind}`);
-    }
-    list.appendChild(item);
-  }
-
-  // 0件のときのメッセージ：「そもそも無い」のか「絞り込みで消えた」のかで文を変える
-  emptyMessage.hidden = tasks.length > 0;
-  emptyMessage.textContent =
-    totalCount === 0
-      ? "まだタスクがありません。上のフォームから追加してみましょう。"
-      : "条件に合うタスクがありません。絞り込みを解除してみましょう。";
-
-  if (totalCount === 0) {
-    count.textContent = "";
-  } else if (isFiltered) {
-    count.textContent = `（${tasks.length}件 / 全${totalCount}件）`;
-  } else {
-    count.textContent = `（${tasks.length}件）`;
-  }
-
-  document.querySelector("#filter-reset").hidden = !isFiltered;
+// listEl の中身を tasks で作り直す。flash = { id, kind: "added" | "completed" } で動きを付ける。
+export function renderList(listEl, tasks, { today, flash = {}, showNode = false }) {
+  listEl.replaceChildren(
+    ...tasks.map((task) => {
+      const item = createTaskElement(task, today, showNode);
+      if (flash.id === task.id && flash.kind) item.classList.add(`flash-${flash.kind}`);
+      return item;
+    }),
+  );
 }
 
-// ---- 絞り込み・並べ替えのバー ----
+// 描き直しで消えたフォーカスを、同じタスクの同じボタンに戻す
+export function focusTaskAction(id, action) {
+  for (const item of document.querySelectorAll(".task-item")) {
+    if (item.dataset.id === id && item.offsetParent !== null) item.querySelector(`[data-action="${action}"]`)?.focus();
+  }
+}
 
-// バーの中の入力欄から、いまの条件を読み取ります。
+// ---- タスクタブ ----
+
+export function renderTasksView(tasks, { today, flash, totalCount, isFiltered }) {
+  renderList($("#task-list"), tasks, { today, flash, showNode: true });
+  const empty = $("#empty-message");
+  empty.hidden = tasks.length > 0;
+  empty.textContent =
+    totalCount === 0 ? "まだタスクがありません。上のフォームから追加してみましょう。" : "条件に合うタスクがありません。絞り込みを解除してみましょう。";
+  $("#task-count").textContent = totalCount === 0 ? "" : isFiltered ? `（${tasks.length}件 / 全${totalCount}件）` : `（${tasks.length}件）`;
+  $("#filter-reset").hidden = !isFiltered;
+}
+
+const TOOLBAR = { keyword: "#filter-keyword", status: "#filter-status", category: "#filter-category", node: "#filter-node", sort: "#sort-select" };
+
 export function readToolbar() {
-  return {
-    keyword: document.querySelector("#filter-keyword").value,
-    status: document.querySelector("#filter-status").value,
-    category: document.querySelector("#filter-category").value,
-    sort: document.querySelector("#sort-select").value,
-    hideDone: document.querySelector("#filter-hide-done").checked,
-  };
+  const view = Object.fromEntries(Object.entries(TOOLBAR).map(([key, selector]) => [key, $(selector).value]));
+  return { ...view, hideDone: $("#filter-hide-done").checked };
 }
 
-// 条件を入力欄に書き戻します（「絞り込みを解除」のときに使う）。
 export function writeToolbar(view) {
-  document.querySelector("#filter-keyword").value = view.keyword;
-  document.querySelector("#filter-status").value = view.status;
-  document.querySelector("#filter-category").value = view.category;
-  document.querySelector("#sort-select").value = view.sort;
-  document.querySelector("#filter-hide-done").checked = view.hideDone;
+  for (const [key, selector] of Object.entries(TOOLBAR)) $(selector).value = view[key];
+  $("#filter-hide-done").checked = view.hideDone;
 }
 
 // ---- 通知バッジ（期限切れの件数） ----
 
-let previousOverdueCount = 0;
+let previousOverdue = 0;
 
-// ヘッダーの通知バッジを更新します。件数が増えたときだけ、ぽんと弾ませます。
-// active は「いま期限切れだけを表示しているか」です。
 export function renderOverdueBadge(count, active) {
-  const button = document.querySelector("#overdue-button");
-  const badge = document.querySelector("#overdue-badge");
-
+  const button = $("#overdue-button");
+  const badge = $("#overdue-badge");
   badge.textContent = String(count);
   badge.hidden = count === 0;
-  button.disabled = count === 0 && !active; // 0件で表示中でもないなら、押す意味がない
+  button.disabled = count === 0 && !active;
   button.setAttribute("aria-pressed", String(active));
   button.classList.toggle("has-overdue", count > 0);
   button.setAttribute(
     "aria-label",
-    active
-      ? `期限切れ${count}件を表示中。押すと解除します`
-      : count > 0
-        ? `期限切れ${count}件。押すと期限切れだけを表示します`
-        : "期限切れのタスクはありません",
+    active ? `期限切れ${count}件を表示中。押すと解除します` : count ? `期限切れ${count}件。押すと期限切れだけを表示します` : "期限切れのタスクはありません",
   );
-
-  if (count > previousOverdueCount) {
-    badge.classList.remove("pop");
-    void badge.offsetWidth; // アニメーションをやり直すため、いったん描画を確定させる
-    badge.classList.add("pop");
-  }
-  previousOverdueCount = count;
+  if (count > previousOverdue) replay(badge, "pop");
+  previousOverdue = count;
 }
 
-// ---- 進捗ゲージ（画面上部） ----
+// ---- 進捗ゲージ ----
 
-let previousDone = null; // 前回の完了数（増えたときだけ動きをつけるため）
+let previousDone = null;
 let wasComplete = false;
 
-const RING_RADIUS = 34;
-const RING_LENGTH = 2 * Math.PI * RING_RADIUS; // 円周の長さ。リングの進み具合をこれで表す
-
-// 画面上部の進捗ゲージを更新します。
-//   ・完了した数（大きな数字）
-//   ・進捗率のリング（100%になると✓に変わる）
-//   ・タスク1件につき1マスのバー（完了→作業中→未着手の順に並ぶ）
 export function renderHero(stats) {
-  const hero = document.querySelector("#hero");
-  const doneElement = document.querySelector("#hero-done");
-
-  doneElement.textContent = String(stats.done);
-  document.querySelector("#hero-total").textContent = String(stats.total);
-  if (previousDone !== null && stats.done > previousDone) {
-    doneElement.classList.remove("pop");
-    void doneElement.offsetWidth;
-    doneElement.classList.add("pop");
-  }
+  const hero = $("#hero");
+  const doneEl = $("#hero-done");
+  doneEl.textContent = stats.done;
+  $("#hero-total").textContent = stats.total;
+  if (previousDone !== null && stats.done > previousDone) replay(doneEl, "pop");
   previousDone = stats.done;
 
   const remaining = stats.total - stats.done;
-  const note = document.querySelector("#hero-note");
-  if (stats.total === 0) {
-    note.textContent = "タスクを追加すると、ここに進捗が表示されます。";
-  } else if (remaining === 0) {
-    note.textContent = "すべてのタスクが完了しました。";
-  } else {
-    note.textContent = stats.overdue > 0 ? `残り${remaining}件（うち期限切れ${stats.overdue}件）` : `残り${remaining}件`;
-  }
+  $("#hero-note").textContent =
+    stats.total === 0
+      ? "タスクを追加すると、ここに進捗が表示されます。"
+      : remaining === 0
+        ? "すべてのタスクが完了しました。"
+        : `残り${remaining}件${stats.overdue ? `（うち期限切れ${stats.overdue}件）` : ""}`;
 
-  // リング：進捗率に合わせて、円の線を伸ばす
-  const ring = document.querySelector("#hero-ring-bar");
-  ring.style.strokeDasharray = String(RING_LENGTH);
-  ring.style.strokeDashoffset = String(RING_LENGTH * (1 - stats.rate / 100));
-  document.querySelector("#hero-rate").textContent = `${stats.rate}%`;
+  $("#hero-rate").textContent = `${stats.rate}%`;
 
-  // 全部完了したら、パーセントを✓に変える（0件のときは完了扱いにしない）
-  const isComplete = stats.total > 0 && stats.done === stats.total;
-  hero.classList.toggle("is-complete", isComplete);
-  if (isComplete && !wasComplete) {
-    hero.classList.remove("celebrate");
-    void hero.offsetWidth;
-    hero.classList.add("celebrate");
-  }
-  wasComplete = isComplete;
+  const complete = stats.total > 0 && stats.done === stats.total;
+  hero.classList.toggle("is-complete", complete);
+  if (complete && !wasComplete) replay(hero, "celebrate");
+  wasComplete = complete;
 
-  // マスのバー
-  const segments = document.querySelector("#hero-segments");
-  segments.replaceChildren();
-  const kinds = [
-    ...Array(stats.done).fill("done"),
-    ...Array(stats.doing).fill("doing"),
-    ...Array(stats.todo).fill("todo"),
-  ];
-  for (const kind of kinds) {
-    const segment = document.createElement("span");
-    segment.className = `segment segment-${kind}`;
-    segments.appendChild(segment);
-  }
-  segments.setAttribute(
-    "aria-label",
-    `進捗：全${stats.total}件のうち、完了${stats.done}件、作業中${stats.doing}件、未着手${stats.todo}件`,
+  const segments = $("#hero-segments");
+  segments.replaceChildren(
+    ...["done", "doing", "todo"].flatMap((kind) => Array.from({ length: stats[kind] }, () => el("span", `segment segment-${kind}`))),
   );
-}
-
-// 描き直したあとに、キーボード操作の位置（フォーカス）を元のボタンに戻します。
-// （一覧を作り直すと、押したボタンが消えてしまい、フォーカスが外れるため）
-export function focusTaskAction(id, action) {
-  const list = document.querySelector("#task-list");
-  const item = [...list.children].find((element) => element.dataset.id === id);
-  const target = item?.querySelector(`[data-action="${action}"]`);
-  target?.focus();
-}
-
-// ---- 追加フォームのエラー表示 ----
-
-// フォームの下にエラーメッセージを表示します。空文字を渡すと消えます。
-export function showFormError(message) {
-  const errorElement = document.querySelector("#form-error");
-  errorElement.textContent = message;
-  errorElement.hidden = message === "";
-  document.querySelector("#task-title").setAttribute("aria-invalid", String(message !== ""));
-}
-
-// 要素を左右に小さく揺らします（入力ミスを知らせる動き）。
-export function shake(element) {
-  element.classList.remove("shake");
-  void element.offsetWidth; // 付け外しを同じ瞬間に済ませないため、いったん描画を確定させる
-  element.classList.add("shake");
-  element.addEventListener("animationend", () => element.classList.remove("shake"), { once: true });
+  segments.setAttribute("aria-label", `進捗：全${stats.total}件のうち、完了${stats.done}件、作業中${stats.doing}件、未着手${stats.todo}件`);
 }
 
 // ---- 編集ダイアログ ----
 
-const editDialog = () => document.querySelector("#edit-dialog");
+const dialog = () => $("#edit-dialog");
+const EDIT_FIELDS = { title: "#edit-title", category: "#edit-category", node: "#edit-node", priority: "#edit-priority", status: "#edit-status", dueDate: "#edit-due" };
 
-// タスクの内容を入れた状態で、編集ダイアログを開きます。
 export function openEditDialog(task) {
-  document.querySelector("#edit-title").value = task.title;
-  document.querySelector("#edit-category").value = task.category;
-  document.querySelector("#edit-priority").value = task.priority;
-  document.querySelector("#edit-status").value = task.status;
-  document.querySelector("#edit-due").value = task.dueDate;
-  showEditError("");
-  editDialog().showModal(); // 画面の中央に開き、背景の操作を止める
+  for (const [key, selector] of Object.entries(EDIT_FIELDS)) $(selector).value = task[key];
+  showError("#edit-error", "#edit-title", "");
+  dialog().showModal();
 }
 
-export function closeEditDialog() {
-  if (editDialog().open) {
-    editDialog().close();
-  }
-}
+export const closeEditDialog = () => dialog().open && dialog().close();
 
-// ダイアログに入力されている内容を、オブジェクトにして返します。
-export function readEditForm() {
-  return {
-    title: document.querySelector("#edit-title").value,
-    category: document.querySelector("#edit-category").value,
-    priority: document.querySelector("#edit-priority").value,
-    status: document.querySelector("#edit-status").value,
-    dueDate: document.querySelector("#edit-due").value,
-  };
-}
+export const readEditForm = () => Object.fromEntries(Object.entries(EDIT_FIELDS).map(([key, selector]) => [key, $(selector).value]));
 
-// ダイアログの中にエラーメッセージを表示します。空文字を渡すと消えます。
-export function showEditError(message) {
-  const errorElement = document.querySelector("#edit-error");
-  errorElement.textContent = message;
-  errorElement.hidden = message === "";
-  document.querySelector("#edit-title").setAttribute("aria-invalid", String(message !== ""));
-}
-
-// ---- トースト通知 ----
+// ---- トースト ----
 
 let toastTimer = null;
 
-// 画面の下に、短いお知らせ（トースト）を出します。
-// options.actionLabel と options.onAction を渡すと、「元に戻す」のようなボタンがつきます。
-// トーストは同時に1つだけ表示します。
-export function showToast(message, options = {}) {
-  const { actionLabel, onAction } = options;
-  const area = document.querySelector("#toast-area");
-
+// 画面下の短いお知らせ。actionLabel と onAction を渡すと「元に戻す」のようなボタンが付く。
+export function showToast(message, { actionLabel, onAction } = {}) {
+  const area = $("#toast-area");
   clearTimeout(toastTimer);
-  area.replaceChildren();
-
-  const toast = document.createElement("div");
-  toast.className = "toast";
-
-  const text = document.createElement("span");
-  text.textContent = message;
-  toast.appendChild(text);
-
+  const toast = el("div", "toast");
+  toast.append(el("span", "", message));
   if (actionLabel && onAction) {
-    const button = document.createElement("button");
+    const button = el("button", "toast-action", actionLabel);
     button.type = "button";
-    button.className = "toast-action";
-    button.textContent = actionLabel;
     button.addEventListener("click", () => {
       clearTimeout(toastTimer);
       area.replaceChildren();
       onAction();
     });
-    toast.appendChild(button);
+    toast.append(button);
   }
-
-  area.appendChild(toast);
-
-  // ボタンつきのトーストは、押す時間を残すため少し長めに表示する
-  const duration = actionLabel ? 6000 : 3500;
-  toastTimer = setTimeout(() => area.replaceChildren(), duration);
+  area.replaceChildren(toast);
+  toastTimer = setTimeout(() => area.replaceChildren(), actionLabel ? 6000 : 3500);
 }
