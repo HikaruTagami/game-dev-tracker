@@ -1691,10 +1691,62 @@ input[type="file"]::file-selector-button {
   gap: 4px;
 }
 
-#login-message.is-ok {
+/* ---- ログイン画面（ログインするまで、これだけを表示する） ---- */
+
+.is-locked .layout {
+  display: none;
+}
+
+.gate {
+  display: grid;
+  min-height: 100vh;
+  padding: 16px;
+  place-items: center;
+}
+
+.gate[hidden] {
+  display: none;
+}
+
+.gate-card {
+  width: min(440px, 100%);
+  margin: 0;
+}
+
+.gate-card > h2 {
+  font-family: "Press Start 2P", "DotGothic16", monospace;
+  font-size: 0.8rem;
+}
+
+.gate-lead {
+  margin: 0 0 14px;
+  color: var(--text-sub);
+}
+
+.gate-card .btn-primary {
+  width: 100%;
+  margin-top: 12px;
+}
+
+.gate-card .btn-primary:disabled {
+  opacity: 0.55;
+}
+
+.gate-card .btn-secondary {
+  width: 100%;
+  margin-top: 8px;
+}
+
+#gate-code-box {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 2px dashed var(--line);
+}
+
+#gate-message.is-ok {
   color: var(--done);
 }
 
-#login-message.is-ok::before {
+#gate-message.is-ok::before {
   content: "";
 }

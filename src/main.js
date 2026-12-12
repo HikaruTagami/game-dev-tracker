@@ -345,7 +345,7 @@ async function refreshDesigns() {
   }
   renderGallery(designs);
 }
-channel?.addEventListener("message", refreshDesigns);
+channel?.addEventListener("message", () => !cloudConfigured && refreshDesigns());
 
 $("#design-form").addEventListener("submit", async (event) => {
   event.preventDefault();
@@ -433,57 +433,118 @@ function scheduleRefresh(table) {
 }
 
 function updateAuthUi() {
-  $("#auth-box").hidden = !cloud;
-  $("#auth-state").textContent = session ? `共有中：${session.user.email}` : "この端末のみ";
-  $("#auth-button").textContent = session ? "ログアウト" : "ログイン";
+  $("#auth-box").hidden = !session;
+  $("#auth-state").textContent = session ? `共有中：${session.user.email}` : "";
+  $("#auth-button").textContent = "ログアウト";
   $("#note-hint").textContent = session ? "チーム全員に共有されます。" : "この端末のブラウザ内にだけ保存されます。";
   $("#import-local").hidden = !(session && loadTasks().length);
+}
+
+// ---- ログイン画面（共有を使う設定のとき、ログインするまで他は表示しない） ----
+
+const gateMessage = (text, ok = false) => {
+  const el = $("#gate-message");
+  el.hidden = !text;
+  el.textContent = text;
+  el.classList.toggle("is-ok", ok);
+};
+
+function showGate(state) {
+  document.documentElement.classList.add("is-locked");
+  $("#gate").hidden = false;
+  $("#gate-status").hidden = state === "form";
+  $("#gate-form").hidden = state !== "form";
+  if (state === "error") {
+    $("#gate-status").textContent = "共有サービスに接続できませんでした。時間をおいて、ページを開き直してください。";
+  }
+  if (state === "form") $("#gate-email").focus();
+}
+
+async function unlock() {
+  document.documentElement.classList.remove("is-locked");
+  $("#gate").hidden = true;
+  updateAuthUi();
+  await pullAll();
+}
+
+function lock() {
+  tasks = [];
+  notes = [];
+  editingId = null;
+  closeEditDialog();
+  closeDesign();
+  designs = [];
+  render();
+  renderNotes(notes);
+  renderGallery(designs);
+  updateAuthUi();
+  gateMessage("");
+  showGate("form");
 }
 
 async function handleSession(next) {
   if (next && !session) {
     session = next;
-    updateAuthUi();
-    await pullAll();
+    await unlock();
   } else if (!next && session) {
     session = null;
-    tasks = loadTasks();
-    notes = loadNotes();
-    updateAuthUi();
-    render();
-    renderNotes(notes, { scroll: true });
-    refreshDesigns();
+    lock();
   } else {
     session = next;
   }
 }
 
-$("#auth-button").addEventListener("click", async () => {
-  if (session) return void (await cloud.signOut());
-  $("#login-message").hidden = true;
-  $("#login-dialog").showModal();
-  $("#login-email").focus();
-});
-$("#login-cancel").addEventListener("click", () => $("#login-dialog").close());
-$("#login-form").addEventListener("submit", async (event) => {
+let cooldownTimer = null;
+function startCooldown(seconds) {
+  const button = $("#gate-send");
+  clearInterval(cooldownTimer);
+  let left = seconds;
+  const tick = () => {
+    button.disabled = left > 0;
+    button.textContent = left > 0 ? `もう一度送る（${left}秒後）` : "リンクを再送する";
+    if (left-- <= 0) clearInterval(cooldownTimer);
+  };
+  tick();
+  cooldownTimer = setInterval(tick, 1000);
+}
+
+const gateEmail = () => $("#gate-email").value.trim();
+const validEmail = (email) => /^\S+@\S+\.\S+$/.test(email);
+
+$("#gate-form").addEventListener("submit", async (event) => {
   event.preventDefault();
-  const email = $("#login-email").value.trim();
-  const message = $("#login-message");
-  message.hidden = false;
-  message.classList.remove("is-ok");
-  if (!/^\S+@\S+\.\S+$/.test(email)) return void (message.textContent = "メールアドレスを入力してください。");
-  const submit = $("#login-form button[type=submit]");
-  submit.disabled = true;
+  const email = gateEmail();
+  if (!validEmail(email)) return void gateMessage("メールアドレスを入力してください。");
+  $("#gate-send").disabled = true;
+  gateMessage("");
   try {
     await cloud.sendLoginLink(email);
-    message.classList.add("is-ok");
-    message.textContent = "ログイン用のリンクをメールで送りました。このブラウザでリンクを開いてください。";
+    $("#gate-code-box").hidden = false;
+    gateMessage("メールを送りました。届いたリンクを開くと、この画面が自動で切り替わります。", true);
+    startCooldown(60);
   } catch (error) {
-    message.textContent = /not allowed|not found|signups/i.test(error?.message ?? "") ? "このメールアドレスは招待されていません。管理者に招待を頼んでください。" : "送れませんでした。しばらくしてからもう一度お試しください。";
-  } finally {
-    submit.disabled = false;
+    const text = error?.message ?? "";
+    gateMessage(
+      /not allowed|not found|signups/i.test(text) ? "このメールアドレスは招待されていません。管理者に招待を頼んでください。"
+        : /rate limit|429/i.test(text) || error?.status === 429 ? "メールの送信回数が上限に達しています。1時間ほど待ってから、もう一度お試しください。"
+        : "送れませんでした。しばらくしてからもう一度お試しください。",
+    );
+    $("#gate-send").disabled = false;
   }
 });
+
+$("#gate-verify").addEventListener("click", async () => {
+  const email = gateEmail();
+  const code = $("#gate-code").value.replace(/\s/g, "");
+  if (!validEmail(email) || !/^\d{6,10}$/.test(code)) return void gateMessage("メールアドレスと、メールに書かれた数字のコードを入力してください。");
+  try {
+    await cloud.verifyLoginCode(email, code);
+  } catch {
+    gateMessage("コードが違うか、期限が切れています。");
+  }
+});
+
+$("#auth-button").addEventListener("click", () => cloud.signOut());
 
 $("#import-local").addEventListener("click", () => {
   const known = new Set(tasks.map((t) => t.id));
@@ -494,26 +555,23 @@ $("#import-local").addEventListener("click", () => {
 });
 
 async function boot() {
+  showGate("connecting");
+  const failed = /error_code=|error=access_denied/.test(location.search + location.hash);
   try {
     cloud = await connectCloud();
     session = await cloud.getSession();
   } catch (error) {
     console.warn("共有サービスに接続できませんでした", error);
     cloud = null;
-    showToast("共有サービスに接続できませんでした。この端末だけで動きます。");
+    return showGate("error");
   }
-  if (location.search.includes("code=")) history.replaceState(null, "", location.pathname + location.hash);
-  updateAuthUi();
-  if (session) await pullAll();
-  else {
-    render();
-    renderNotes(notes, { scroll: true });
-    refreshDesigns();
-  }
-  if (!cloud) return;
+  if (location.search.includes("code=") || failed) history.replaceState(null, "", location.pathname + location.hash);
   cloud.onSession(handleSession);
   cloud.subscribe(scheduleRefresh);
   setInterval(() => document.visibilityState === "visible" && session && !cloud.isBusy() && pullAll(), 30000);
+  if (session) return void (await unlock());
+  showGate("form");
+  if (failed) gateMessage("リンクの期限が切れているか、すでに使われています。もう一度送ってください。");
 }
 
 // 日付をまたいだあとにタブへ戻ったときや、別のタブでの変更を反映する
@@ -521,9 +579,11 @@ document.addEventListener("visibilitychange", () => {
   if (document.visibilityState !== "visible") return;
   render();
   if (session) pullAll();
+  // 別のタブでログインしたのに、この画面に知らせが届かなかったときの保険
+  else if (cloud) cloud.getSession().then((next) => next && handleSession(next)).catch(() => {});
 });
 window.addEventListener("storage", (event) => {
-  if (session) return; // 共有モードでは、この端末の保存は見ない
+  if (cloudConfigured) return; // 共有を使う設定のときは、この端末の保存は見ない
   if (event.key === NOTES_KEY) {
     notes = loadNotes();
     renderNotes(notes, { scroll: true });

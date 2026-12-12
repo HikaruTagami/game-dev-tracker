@@ -49,6 +49,11 @@ export async function connectCloud() {
       });
       if (error) throw error;
     },
+    // メールに書かれたコードで入る（リンクを開き直さずに済む）
+    async verifyLoginCode(email, code) {
+      const { error } = await client.auth.verifyOtp({ email, token: code, type: "email" });
+      if (error) throw error;
+    },
     signOut: () => client.auth.signOut(),
 
     // ---- タスク ----

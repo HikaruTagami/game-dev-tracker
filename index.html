@@ -8,6 +8,10 @@
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="icon" href="/icon-192.png" />
     <title>Game Dev Tracker</title>
+    <!-- 共有を使う設定なら、ログインが済むまで本体を隠す（読み込み中に一瞬見えないように） -->
+    <script>
+      if ("%VITE_SUPABASE_URL%".startsWith("http")) document.documentElement.classList.add("is-locked");
+    </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -16,6 +20,24 @@
     />
   </head>
   <body>
+    <main id="gate" class="gate" hidden>
+      <div class="gate-card panel panel-red">
+        <h2>Game Dev Tracker</h2>
+        <p id="gate-status" class="gate-lead">接続しています…</p>
+        <form id="gate-form" novalidate hidden>
+          <p class="gate-lead">チーム専用です。招待されたメールアドレスでログインしてください。</p>
+          <label class="field"><span>メールアドレス</span><input id="gate-email" type="email" autocomplete="email" /></label>
+          <button type="submit" id="gate-send" class="btn-primary">ログイン用のリンクを送る</button>
+          <div id="gate-code-box" hidden>
+            <p class="side-hint">メールのリンクを開くと、この画面が自動で切り替わります。メールにコードが書かれている場合は、ここに入力しても入れます。</p>
+            <label class="field"><span>コード（任意）</span><input id="gate-code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="10" /></label>
+            <button type="button" id="gate-verify" class="btn-secondary">コードで入る</button>
+          </div>
+        </form>
+        <p id="gate-message" class="form-error" role="status" hidden></p>
+      </div>
+    </main>
+
     <div class="layout">
     <aside class="side side-left" aria-label="書置き">
       <section class="panel panel-red" id="board">
@@ -238,19 +260,6 @@
     </dialog>
 
 
-
-    <dialog id="login-dialog" class="edit-dialog" aria-labelledby="login-title">
-      <form id="login-form" class="edit-form" novalidate>
-        <h2 id="login-title">チームにログイン</h2>
-        <p class="side-hint">招待されたメールアドレスを入力すると、ログイン用のリンクが届きます。リンクは、このブラウザで開いてください。</p>
-        <label class="field"><span>メールアドレス</span><input id="login-email" type="email" autocomplete="email" /></label>
-        <p id="login-message" class="form-error" role="status" hidden></p>
-        <div class="dialog-actions">
-          <button type="button" id="login-cancel" class="btn-secondary">閉じる</button>
-          <button type="submit" class="btn-primary">リンクを送る</button>
-        </div>
-      </form>
-    </dialog>
 
     <dialog id="design-dialog" class="design-dialog" aria-labelledby="design-title">
       <div class="design-view">
