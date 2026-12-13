@@ -3,6 +3,7 @@
 import { NODES } from "./data.js";
 import { daysBetween } from "./tasks.js";
 import { kindOf } from "./gallery.js";
+import { isPin } from "./notes.js";
 
 const $ = (selector) => document.querySelector(selector);
 const el = (tag, className, text) => Object.assign(document.createElement(tag), { className: className ?? "", textContent: text ?? "" });
@@ -24,8 +25,34 @@ const dayLabel = (iso) => {
 
 let knownNotes = null; // 前に描いたメッセージ（新しく届いたものだけ動かすため）
 
+// 固定したお知らせ：チャットの上と、右の欄（どのタブでも見える）に出す
+function renderPins(pins) {
+  $("#pin-board").hidden = $("#pin-status").hidden = pins.length === 0;
+  $("#pin-list").replaceChildren(
+    ...pins.map((n) => {
+      const li = el("li", "pin");
+      li.dataset.id = n.id;
+      const unpin = el("button", "note-delete", "解除");
+      unpin.type = "button";
+      unpin.dataset.action = "delete-note";
+      unpin.setAttribute("aria-label", "お知らせの固定を解除");
+      li.append(el("p", "pin-text", n.text), el("span", "pin-meta", `${n.author}　${formatTime(n.at)}`), unpin);
+      return li;
+    }),
+  );
+  $("#status-pins").replaceChildren(
+    ...pins.map((n) => {
+      const li = el("li", "status-row pin-row");
+      li.append(el("span", "status-label", n.author), el("span", "status-text", n.text));
+      return li;
+    }),
+  );
+}
+
 // 自分のメッセージは右、ほかの人は左。日付が変わるところに区切りを入れる。
-export function renderNotes(notes, { scroll = false, userId = null, mineIds = new Set() } = {}) {
+export function renderNotes(all, { scroll = false, userId = null, mineIds = new Set() } = {}) {
+  const notes = all.filter((n) => !isPin(n));
+  renderPins(all.filter(isPin));
   const list = $("#note-list");
   const items = [];
   let day = "";
@@ -43,7 +70,11 @@ export function renderNotes(notes, { scroll = false, userId = null, mineIds = ne
     del.type = "button";
     del.dataset.action = "delete-note";
     del.setAttribute("aria-label", `${n.author}のメッセージを削除`);
-    head.append(el("span", "note-author", n.author), el("time", "note-time", formatTime(n.at)), del);
+    const pin = el("button", "note-pin", "固定");
+    pin.type = "button";
+    pin.dataset.action = "pin-note";
+    pin.setAttribute("aria-label", `${n.author}のメッセージをお知らせに固定`);
+    head.append(el("span", "note-author", n.author), el("time", "note-time", formatTime(n.at)), pin, del);
     li.append(head, el("p", "note-text", n.text));
     items.push(li);
   }

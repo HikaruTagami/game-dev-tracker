@@ -2492,3 +2492,108 @@ button:not(:disabled):active {
     align-items: end;
   }
 }
+
+/* ====================================================================
+   ピン止め（お知らせ）
+   ==================================================================== */
+
+.pin-board {
+  margin: 0 0 12px;
+  padding: 10px 14px;
+  border: 2px solid #b8923a;
+  background: color-mix(in srgb, #e0b050 10%, var(--bg-2));
+  clip-path: var(--n1);
+  animation: appear 0.25s steps(3) 1;
+}
+
+.pin-board h3 {
+  margin: 0 0 6px;
+  color: #e0b050;
+}
+
+.pin-board h3::before {
+  content: "";
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  margin-right: 8px;
+  background: #e0b050;
+  clip-path: var(--c6);
+}
+
+.pin-list {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pin {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 2px 10px;
+  padding: 4px 0;
+  border-top: 2px dashed color-mix(in srgb, #e0b050 35%, transparent);
+}
+
+.pin:first-child {
+  border-top: 0;
+}
+
+.pin-text {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.pin-meta {
+  grid-column: 1;
+  color: var(--text-sub);
+  font-size: 12px;
+}
+
+.pin .note-delete {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+}
+
+.note-pin {
+  padding: 0 6px;
+  border: 0;
+  color: var(--text-sub);
+  background: transparent;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.12s steps(2);
+}
+
+.note:hover .note-pin,
+.note-pin:focus-visible {
+  opacity: 1;
+}
+
+.note-pin:hover {
+  color: #000;
+  background: #e0b050;
+}
+
+@media (hover: none) {
+  .note-pin {
+    opacity: 1;
+  }
+}
+
+.pin-row .status-label {
+  color: #e0b050;
+}
+
+.chat-pin {
+  justify-self: start;
+}
+
+@media (min-width: 720px) {
+  .chat-form {
+    grid-template-columns: 150px minmax(0, 1fr) auto auto;
+  }
+}

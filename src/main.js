@@ -8,7 +8,7 @@ import {
 } from "./tasks.js";
 import { STORAGE_KEY, loadTasks, saveTasks } from "./storage.js";
 import { renderCharts } from "./charts.js";
-import { NOTES_KEY, addNote, deleteNote, loadAuthor, loadNotes, saveAuthor, saveNotes, validateNote } from "./notes.js";
+import { NOTES_KEY, PIN_LIMIT, addNote, isPin, deleteNote, loadAuthor, loadNotes, saveAuthor, saveNotes, validateNote } from "./notes.js";
 import { cloudConfigured, connectCloud } from "./cloud.js";
 import { DESIGN_LIMIT, kindOf, listDesigns, newDesign, prepareImage, putDesign, removeDesign } from "./gallery.js";
 import { closeDesign, galleryPanel, openDesign, renderGallery, renderNotes, renderStatus } from "./side.js";
@@ -99,11 +99,11 @@ const writeSeen = (at) => {
 };
 
 function updateChatBadge() {
-  const latest = notes.at(-1)?.at ?? "";
+  const latest = notes.filter((n) => !isPin(n)).at(-1)?.at ?? "";
   let seen = readSeen();
   // チャットを開いているとき、初めて使うときは、すべて読んだことにする
   if (getRoute().tab === "chat" || seen === null) writeSeen((seen = latest || new Date().toISOString()));
-  setBadge("#badge-chat", session && getRoute().tab !== "chat" ? notes.filter((n) => n.at > seen && !isMine(n)).length : 0);
+  setBadge("#badge-chat", session && getRoute().tab !== "chat" ? notes.filter((n) => !isPin(n) && n.at > seen && !isMine(n)).length : 0);
 }
 
 const drawNotes = (options = {}) => {
@@ -412,6 +412,19 @@ $("#seed-import").addEventListener("click", () => {
 
 $("#note-author").value = loadAuthor();
 
+// 送信と、ピン止め。固定したお知らせは、書置きと同じ置き場に「pin~」つきのIDで保存する。
+function postNote(author, text, pinned) {
+  if (pinned && notes.filter(isPin).length >= PIN_LIMIT) return showToast(`固定できるのは${PIN_LIMIT}件までです。古いお知らせの固定を解除してください。`);
+  notes = addNote(notes, author, text, new Date(), pinned);
+  const note = notes.find((n) => n.id === notes.at(-1).id);
+  sentIds.add(note.id);
+  if (session) cloud.addNote(note).catch(() => (showToast("書置きを送れませんでした。"), pullAll()));
+  else if (!saveNotes(notes)) showToast("書置きを保存できませんでした。");
+  drawNotes({ scroll: !pinned });
+  if (pinned) showToast("お知らせに固定しました");
+  return note;
+}
+
 $("#note-form").addEventListener("submit", (event) => {
   event.preventDefault();
   const message = validateNote($("#note-text").value);
@@ -421,20 +434,23 @@ $("#note-form").addEventListener("submit", (event) => {
     $("#note-text").focus();
     return;
   }
-  const author = $("#note-author").value;
-  notes = addNote(notes, author, $("#note-text").value);
-  sentIds.add(notes.at(-1).id);
   saveAuthor($("#note-author").value.trim());
-  if (session) cloud.addNote(notes.at(-1)).catch(() => (showToast("書置きを送れませんでした。"), pullAll()));
-  else if (!saveNotes(notes)) showToast("書置きを保存できませんでした。");
+  postNote($("#note-author").value, $("#note-text").value, $("#note-pin").checked);
   $("#note-text").value = "";
-  drawNotes({ scroll: true });
+  $("#note-pin").checked = false;
   $("#note-text").focus();
 });
 
-$("#note-list").addEventListener("click", (event) => {
-  const id = event.target.closest("[data-action=delete-note]") && event.target.closest(".note")?.dataset.id;
-  if (!id) return;
+$("#board").addEventListener("click", (event) => {
+  const action = event.target.closest("[data-action]")?.dataset.action;
+  const item = event.target.closest("[data-id]");
+  if (!item || !["delete-note", "pin-note"].includes(action)) return;
+  const id = item.dataset.id;
+  if (action === "pin-note") {
+    const note = notes.find((n) => n.id === id);
+    if (note) postNote(note.author, note.text, true);
+    return;
+  }
   notes = deleteNote(notes, id);
   if (session) cloud.removeNote(id).catch(() => (showToast("削除できませんでした。"), pullAll()));
   else saveNotes(notes);

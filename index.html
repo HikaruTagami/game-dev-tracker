@@ -139,11 +139,16 @@
         <section class="panel panel-red" id="board">
           <h2>チャット</h2>
           <p id="note-hint" class="side-hint">この端末のブラウザ内にだけ保存されます。</p>
+          <section id="pin-board" class="pin-board" aria-label="固定したお知らせ" hidden>
+            <h3>お知らせ</h3>
+            <ul id="pin-list" class="pin-list"></ul>
+          </section>
           <ul id="note-list" class="note-list"></ul>
           <p id="note-empty" class="empty-message">まだメッセージはありません。</p>
           <form id="note-form" class="chat-form" novalidate>
             <label class="field chat-name"><span>名前</span><input id="note-author" type="text" maxlength="12" autocomplete="off" placeholder="名無し" /></label>
             <label class="field chat-text"><span>メッセージ</span><input id="note-text" type="text" maxlength="200" autocomplete="off" placeholder="例：扉のモデル、確認お願いします" /></label>
+            <label class="switch chat-pin"><input id="note-pin" type="checkbox" role="switch" /><span class="switch-track" aria-hidden="true"></span><span>お知らせとして固定</span></label>
             <button type="submit" class="btn-primary">送る</button>
           </form>
           <p id="note-error" class="form-error" role="alert" hidden></p>
@@ -285,6 +290,10 @@
     </main>
 
     <aside class="side side-right" aria-label="ミッション状況">
+      <section id="pin-status" class="panel panel-red" hidden>
+        <h2>お知らせ</h2>
+        <ul id="status-pins" class="status-list"></ul>
+      </section>
       <section class="panel panel-amber">
         <h2>ミッション状況</h2>
         <h3>現在地</h3>

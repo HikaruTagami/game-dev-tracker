@@ -76,7 +76,13 @@ export async function connectCloud() {
     // ---- 書置き ----
     async listNotes() {
       await queue;
-      return check(await client.from("notes").select("*").order("at", { ascending: true }).limit(100)).map((n) => ({ id: n.id, author: n.author, text: n.text, at: n.at, userId: n.user_id }));
+      // 新しい100件と、ピン止め（古くても残す）を合わせる
+      const [recent, pins] = await Promise.all([
+        client.from("notes").select("*").order("at", { ascending: false }).limit(100),
+        client.from("notes").select("*").like("id", "pin~%"),
+      ]);
+      const byId = new Map([...check(recent), ...check(pins)].map((n) => [n.id, n]));
+      return [...byId.values()].sort((a, b) => a.at.localeCompare(b.at)).map((n) => ({ id: n.id, author: n.author, text: n.text, at: n.at, userId: n.user_id }));
     },
     addNote: ({ id, author, text, at }) => enqueue(async () => check(await client.from("notes").insert({ id, author, text, at }))),
     removeNote: (id) => enqueue(async () => check(await client.from("notes").delete().eq("id", id))),

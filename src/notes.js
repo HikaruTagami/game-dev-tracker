@@ -9,14 +9,25 @@ export const AUTHOR_MAX = 12;
 export const NOTES_LIMIT = 100;
 export const DEFAULT_AUTHOR = "名無し";
 
+// ピン止め（アナウンス）：ふつうの書置きと同じ置き場に、IDの先頭「pin~」で区別して入れる。
+export const PIN_PREFIX = "pin~";
+export const PIN_LIMIT = 5;
+export const isPin = (note) => note.id.startsWith(PIN_PREFIX);
+
+// ふつうの書置きは新しい100件まで。ピン止めは数えずに残す。
+export function trimNotes(list) {
+  const keep = new Set(list.filter((n) => !isPin(n)).slice(-NOTES_LIMIT));
+  return list.filter((n) => isPin(n) || keep.has(n));
+}
+
 const clean = (text, max) => String(text ?? "").replace(/\s+/g, " ").trim().slice(0, max);
 
 export function sanitizeNotes(list) {
-  return list
+  const cleaned = list
     .filter((n) => n && typeof n === "object")
     .map((n) => ({ id: String(n.id ?? ""), author: clean(n.author, AUTHOR_MAX) || DEFAULT_AUTHOR, text: clean(n.text, NOTE_MAX), at: typeof n.at === "string" ? n.at : "" }))
-    .filter((n) => n.id && n.text)
-    .slice(-NOTES_LIMIT);
+    .filter((n) => n.id && n.text);
+  return trimNotes(cleaned);
 }
 
 export function loadNotes() {
@@ -55,9 +66,9 @@ export const saveAuthor = (author) => {
 
 export const validateNote = (text) => (clean(text, NOTE_MAX) === "" ? "メッセージを入力してください。" : "");
 
-export function addNote(notes, author, text, now = new Date()) {
-  const note = { id: `n-${now.getTime()}-${Math.random().toString(36).slice(2, 6)}`, author: clean(author, AUTHOR_MAX) || DEFAULT_AUTHOR, text: clean(text, NOTE_MAX), at: now.toISOString() };
-  return [...notes, note].slice(-NOTES_LIMIT);
+export function addNote(notes, author, text, now = new Date(), pinned = false) {
+  const note = { id: `${pinned ? PIN_PREFIX : ""}n-${now.getTime()}-${Math.random().toString(36).slice(2, 6)}`, author: clean(author, AUTHOR_MAX) || DEFAULT_AUTHOR, text: clean(text, NOTE_MAX), at: now.toISOString() };
+  return trimNotes([...notes, note]);
 }
 
 export const deleteNote = (notes, id) => notes.filter((n) => n.id !== id);
