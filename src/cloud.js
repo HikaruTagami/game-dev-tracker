@@ -107,6 +107,24 @@ export async function connectCloud() {
     decideProposal: (id, status) => enqueue(async () => check(await client.from("story_proposals").update({ status, decided_at: status === "open" ? null : new Date().toISOString() }).eq("id", id))),
     removeProposal: (id) => enqueue(async () => check(await client.from("story_proposals").delete().eq("id", id))),
 
+    // ---- 資料（ゲームの詳しい説明。作者が登録し、ログインした人が開く） ----
+    async getGuideUrl() {
+      const files = check(await client.storage.from(BUCKET).list("guide"));
+      const file = files.find((f) => f.name && !f.name.startsWith("."));
+      if (!file) return null;
+      const ext = file.name.includes(".") ? file.name.slice(file.name.lastIndexOf(".")) : "";
+      const { data, error } = await client.storage.from(BUCKET).createSignedUrl(`guide/${file.name}`, 600, { download: `ゲームの資料${ext}` });
+      if (error) throw error;
+      return data.signedUrl;
+    },
+    setGuide: (file) =>
+      enqueue(async () => {
+        const old = check(await client.storage.from(BUCKET).list("guide")).filter((f) => f.name && !f.name.startsWith("."));
+        if (old.length) check(await client.storage.from(BUCKET).remove(old.map((f) => `guide/${f.name}`)));
+        const ext = file.name.toLowerCase().endsWith(".pdf") ? ".pdf" : ".docx";
+        check(await client.storage.from(BUCKET).upload(`guide/guide${ext}`, file, { contentType: file.type || "application/octet-stream" }));
+      }),
+
     // ---- デザイン案 ----
     async listDesigns() {
       await queue;

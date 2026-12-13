@@ -14,6 +14,7 @@ import "./tasks-ui.js";
 import { initChat } from "./chat.js";
 import { initDesigns } from "./designs-ui.js";
 import { initStoryTab } from "./story-ui.js";
+import { initAbout } from "./about.js";
 import { start } from "./sync.js";
 
 // ---- 選択肢 ----
@@ -42,4 +43,5 @@ initNavigation(render);
 initChat();
 initDesigns();
 initStoryTab();
+initAbout();
 start();

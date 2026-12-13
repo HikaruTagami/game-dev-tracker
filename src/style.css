@@ -2597,3 +2597,171 @@ button:not(:disabled):active {
     grid-template-columns: 150px minmax(0, 1fr) auto auto;
   }
 }
+
+/* ====================================================================
+   「このゲームについて」
+   ==================================================================== */
+
+.title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+
+.about-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 14px 4px 8px;
+  border: 2px solid #b8923a;
+  color: #e0b050;
+  background: color-mix(in srgb, #e0b050 10%, var(--bg-2));
+  cursor: pointer;
+  clip-path: var(--n1);
+  transition: background-color 0.12s steps(2), transform 0.12s steps(2);
+}
+
+.about-button:hover {
+  color: #000;
+  background: #e0b050;
+  transform: translateY(-2px);
+}
+
+.about-mark {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  color: #000;
+  font-size: 14px;
+  line-height: 1;
+  background: #e0b050;
+  clip-path: var(--c6);
+}
+
+.about-button:hover .about-mark {
+  color: #e0b050;
+  background: #000;
+}
+
+.about-dialog {
+  width: min(680px, calc(100% - 24px));
+  max-height: calc(100vh - 24px);
+  padding: 0;
+  border: 2px solid #b8923a;
+  color: var(--text);
+  background: var(--dither), var(--panel);
+  clip-path: var(--n2);
+  overflow-y: auto;
+}
+
+.about-dialog::backdrop {
+  background: rgb(0 0 0 / 0.8);
+}
+
+.about-dialog[open] {
+  animation: sheet-up 0.2s steps(4) 1;
+}
+
+.about-view {
+  display: grid;
+  gap: 14px;
+  padding: 0 24px 22px;
+}
+
+.about-view h2 {
+  margin: 0 -24px;
+  padding: 8px 24px;
+  background: color-mix(in srgb, #e0b050 24%, var(--bar));
+}
+
+.about-view h2::before {
+  content: "";
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  margin-right: 10px;
+  background: #e0b050;
+  clip-path: var(--c6);
+}
+
+.about-lead {
+  margin: 0;
+  color: var(--text-sub);
+}
+
+.about-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 0;
+}
+
+.about-facts div {
+  flex: 1 1 220px;
+  padding: 8px 12px;
+  border: 2px solid var(--line);
+  background: var(--bg-2);
+  clip-path: var(--n1);
+}
+
+.about-facts dt {
+  color: var(--text-sub);
+  font-size: 12px;
+}
+
+.about-facts dd {
+  margin: 2px 0 0;
+}
+
+.about-section {
+  padding: 2px 0 2px 14px;
+  border-left: 4px solid var(--acc-s, #6fc1d9);
+}
+
+.about-story {
+  --acc-s: #5fd39a;
+}
+
+.about-fear {
+  --acc-s: #e0707a;
+}
+
+.about-section h3 {
+  margin: 0 0 6px;
+  color: var(--acc-s);
+}
+
+.about-section p {
+  margin: 0 0 6px;
+  line-height: 1.8;
+}
+
+.about-more {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  padding: 14px;
+  border: 2px dashed #b8923a;
+  background: color-mix(in srgb, #e0b050 7%, transparent);
+}
+
+.about-more-lead {
+  margin: 0;
+}
+
+.about-more .side-hint {
+  margin: 0;
+}
+
+.about-more .side-hint:empty {
+  display: none;
+}
+
+.about-upload {
+  width: 100%;
+  margin-top: 4px;
+  padding-top: 10px;
+  border-top: 2px dashed var(--line);
+}

@@ -41,7 +41,12 @@
     <div class="layout">
     <header class="app-header">
       <div>
-        <h1>Game Dev Tracker</h1>
+        <div class="title-row">
+          <h1>Game Dev Tracker</h1>
+          <button type="button" id="about-open" class="about-button" aria-haspopup="dialog">
+            <span class="about-mark" aria-hidden="true">?</span><span>このゲームについて</span>
+          </button>
+        </div>
         <p class="app-subtitle">Unityゲーム制作の進捗を管理する</p>
       </div>
       <div class="header-actions">
@@ -331,6 +336,43 @@
     </dialog>
 
 
+
+    <dialog id="about-dialog" class="about-dialog" aria-labelledby="about-title">
+      <div class="about-view">
+        <h2 id="about-title">このゲームについて</h2>
+        <p class="about-lead">はじめて見る人向けの、ゲームの紹介です。</p>
+
+        <dl class="about-facts">
+          <div><dt>ジャンル</dt><dd>ローポリ風3Dサイコロジカルホラー</dd></div>
+          <div><dt>プレイ時間</dt><dd>想定 4〜6時間</dd></div>
+        </dl>
+
+        <section class="about-section about-story">
+          <h3>あらすじ</h3>
+          <p>未知の惑星、不時着した宇宙船の中で、記憶を失った主人公が目を覚ます。エンジニアとしての腕だけを頼りに、残骸を修復し、仲間を探し出し、自らの使命を追う。</p>
+        </section>
+
+        <section class="about-section about-fear">
+          <h3>恐怖演出について</h3>
+          <p>化け物や幽霊など、直接的な恐怖は用いず、孤独、不信感、未知という恐怖に重点を置く。</p>
+          <p>地球や人類の現状は、資料やポスターなどのイラスト、残されたデータから間接的に読み取るものとする。</p>
+        </section>
+
+        <section class="about-more">
+          <p class="about-more-lead">詳しい設定・シナリオ・制作の方針は、資料にまとめています。</p>
+          <button type="button" id="about-guide" class="btn-primary">詳しくはこちら（資料を開く）</button>
+          <p id="about-guide-note" class="side-hint" role="status"></p>
+          <label id="about-upload-box" class="field about-upload" hidden>
+            <span>資料のファイルを登録・差し替え（作者のみ。Word・PDF）</span>
+            <input id="about-upload" type="file" accept=".docx,.pdf,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" />
+          </label>
+        </section>
+
+        <div class="dialog-actions">
+          <button type="button" id="about-close" class="btn-secondary">閉じる</button>
+        </div>
+      </div>
+    </dialog>
 
     <dialog id="design-dialog" class="design-dialog" aria-labelledby="design-title">
       <div class="design-view">
