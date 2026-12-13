@@ -698,7 +698,7 @@ $("#gate-form").addEventListener("submit", async (event) => {
   try {
     await cloud.sendLoginLink(email);
     $("#gate-code-box").hidden = false;
-    gateMessage("メールを送りました。届いた6桁のコードを入力してください。", true);
+    gateMessage("メールを送りました。届いた数字のコードを入力してください。", true);
     startCooldown(60);
   } catch (error) {
     const text = error?.message ?? "";
