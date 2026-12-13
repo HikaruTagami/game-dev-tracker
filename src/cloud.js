@@ -76,9 +76,9 @@ export async function connectCloud() {
     // ---- 書置き ----
     async listNotes() {
       await queue;
-      return check(await client.from("notes").select("*").order("at", { ascending: true }).limit(100)).map((n) => ({ id: n.id, author: n.author, text: n.text, at: n.at }));
+      return check(await client.from("notes").select("*").order("at", { ascending: true }).limit(100)).map((n) => ({ id: n.id, author: n.author, text: n.text, at: n.at, userId: n.user_id }));
     },
-    addNote: (note) => enqueue(async () => check(await client.from("notes").insert(note))),
+    addNote: ({ id, author, text, at }) => enqueue(async () => check(await client.from("notes").insert({ id, author, text, at }))),
     removeNote: (id) => enqueue(async () => check(await client.from("notes").delete().eq("id", id))),
 
     // ---- ストーリー ----

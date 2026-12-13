@@ -13,11 +13,12 @@ import { cloudConfigured, connectCloud } from "./cloud.js";
 import { DESIGN_LIMIT, listDesigns, newDesign, prepareImage, putDesign, removeDesign } from "./gallery.js";
 import { closeDesign, openDesign, renderGallery, renderNotes, renderStatus } from "./side.js";
 import { focusNodeTitle, renderNodeDetail, renderRoadmap } from "./roadmap.js";
-import { adoptedRow, applyStory, newProposal, storyRow, upsertRow } from "./story.js";
-import { closeStoryEditor, initStory, renderStory } from "./story-view.js";
+import { adoptedRow, applyStory, newProposal, openCount, storyRow, upsertRow } from "./story.js";
+import { closeStoryEditor, initStory, renderConcept, renderStory } from "./story-view.js";
+import { iconSvg } from "./icons.js";
 import {
   closeEditDialog, fillSelect, focusTaskAction, openEditDialog, readEditForm, readToolbar, renderHero, renderOverdueBadge,
-  renderTasksView, shake, showError, showToast, writeToolbar,
+  renderTasksView, replay, shake, showError, showToast, writeToolbar,
 } from "./ui.js";
 
 const $ = (selector) => document.querySelector(selector);
@@ -53,21 +54,63 @@ fillSelect($("#filter-node"), [ALL, { value: "0", label: "場面なし" }, ...no
 fillSelect($("#sort-select"), SORTS);
 $("#task-priority").value = "medium";
 
-// ---- 画面の切り替え（URLの # で管理：#/tasks, #/map, #/map/3） ----
+// ---- 画面の切り替え（URLの # で管理：#/tasks, #/map, #/map/3, #/story, #/concept, #/concept/designs, #/chat） ----
+
+for (const span of document.querySelectorAll("[data-icon]")) span.innerHTML = iconSvg(span.dataset.icon);
 
 function getRoute() {
-  const [, tab, id] = location.hash.match(/^#\/(tasks|map|story)(?:\/(\d+))?$/) ?? [];
-  const node = NODES.find((n) => n.id === Number(id));
+  const [, tab, arg] = location.hash.match(/^#\/(tasks|map|story|concept|chat)(?:\/(\w+))?$/) ?? [];
+  const node = tab === "map" ? NODES.find((n) => n.id === Number(arg)) : undefined;
   // ストーリーは、ログインして共有を使っているときだけ
-  return { tab: tab === "story" && !session ? "tasks" : tab ?? "tasks", node: tab === "map" ? node : undefined };
+  return { tab: tab === "story" && !session ? "tasks" : tab ?? "tasks", node, sub: tab === "concept" && arg === "designs" ? "designs" : "concept" };
 }
 
 let shownKey = "";
 
+// タブの右に出る小さな数（新着メッセージ・検討中の変更案）。増えたときだけ動かす。
+function setBadge(selector, count) {
+  const badge = $(selector);
+  const text = count > 99 ? "99+" : String(count);
+  if (badge.textContent !== text && count > Number(badge.textContent || 0)) replay(badge, "pop");
+  badge.textContent = text;
+  badge.hidden = count === 0;
+}
+
+const CHAT_SEEN_KEY = "game-dev-tracker:chat-seen";
+const sentIds = new Set(); // この画面から送ったメッセージ（自分の発言として右に出す）
+const isMine = (note) => sentIds.has(note.id) || (session && note.userId === session.user.id);
+const readSeen = () => {
+  try {
+    return localStorage.getItem(CHAT_SEEN_KEY);
+  } catch {
+    return null;
+  }
+};
+const writeSeen = (at) => {
+  try {
+    localStorage.setItem(CHAT_SEEN_KEY, at);
+  } catch {}
+};
+
+function updateChatBadge() {
+  const latest = notes.at(-1)?.at ?? "";
+  let seen = readSeen();
+  // チャットを開いているとき、初めて使うときは、すべて読んだことにする
+  if (getRoute().tab === "chat" || seen === null) writeSeen((seen = latest || new Date().toISOString()));
+  setBadge("#badge-chat", session && getRoute().tab !== "chat" ? notes.filter((n) => n.at > seen && !isMine(n)).length : 0);
+}
+
+const drawNotes = (options = {}) => {
+  renderNotes(notes, { userId: session?.user.id, mineIds: sentIds, ...options });
+  updateChatBadge();
+};
+
+const VIEWS = ["tasks", "map", "story", "concept", "chat"];
+
 function render(flash = {}) {
   const today = getTodayString();
   const stats = computeStats(tasks, today);
-  const { tab, node } = getRoute();
+  const { tab, node, sub } = getRoute();
 
   renderHero(stats);
   renderStatus(tasks, stats, today);
@@ -79,34 +122,50 @@ function render(flash = {}) {
     button.setAttribute("aria-selected", String(selected));
     button.tabIndex = selected ? 0 : -1;
   }
+  for (const button of document.querySelectorAll(".subtabs [role=tab]")) {
+    const selected = button.dataset.sub === sub;
+    button.setAttribute("aria-selected", String(selected));
+    button.tabIndex = selected ? 0 : -1;
+  }
   $("#tab-story").hidden = !session;
-  $("#hero").hidden = tab === "story";
-  $("#view-tasks").hidden = tab !== "tasks";
-  $("#view-map").hidden = tab !== "map";
-  $("#view-story").hidden = tab !== "story";
+  $("#hero").hidden = tab !== "tasks" && tab !== "map";
+  for (const name of VIEWS) $(`#view-${name}`).hidden = tab !== name;
+  $("#concept-main").hidden = sub !== "concept";
+  $("#concept-designs").hidden = sub !== "designs";
   $("#map-overview").hidden = !!node;
   $("#map-detail").hidden = !node;
+  setBadge("#badge-story", session ? openCount(proposals.filter((p) => !p.key.startsWith("concept:"))) : 0);
+  setBadge("#badge-concept", session ? openCount(proposals.filter((p) => p.key.startsWith("concept:"))) : 0);
+  updateChatBadge();
 
   if (tab === "story") {
     renderStory();
+  } else if (tab === "concept") {
+    renderConcept();
   } else if (tab === "tasks") {
     renderTasksView(applyView(tasks, view, today), { today, flash, totalCount: tasks.length, isFiltered: isViewFiltered(view) });
-  } else if (node) {
+  } else if (tab === "map" && node) {
     const nodeTasks = tasks.filter((t) => t.node === node.id);
     const shown = applyView(nodeTasks, { ...DEFAULT_VIEW, hideDone: nodeHideDone, sort: "priority" }, today);
     renderNodeDetail(node, stats, nodeTasks, shown, { today, flash, hideDone: nodeHideDone });
     $("#node-hide-done").checked = nodeHideDone;
-  } else {
+  } else if (tab === "map") {
     renderRoadmap(stats, (id) => (location.hash = `#/map/${id}`));
     renderCharts(stats);
   }
 
-  // 場面の詳細を開いた直後だけ、見出しにフォーカスして先頭へ戻る
-  const key = `${tab}/${node?.id ?? ""}`;
+  // 画面を切り替えた直後だけ、先頭へ戻して、表示に動きをつける（場面の詳細は見出しにフォーカス）
+  const key = `${tab}/${node?.id ?? ""}/${tab === "concept" ? sub : ""}`;
   if (key !== shownKey) {
+    const first = shownKey === "";
     shownKey = key;
     window.scrollTo(0, 0);
+    if (!first) replay($(`#view-${tab}`), "view-enter");
     if (node) focusNodeTitle();
+    if (tab === "chat") {
+      $("#note-list").scrollTop = $("#note-list").scrollHeight;
+      if (window.matchMedia("(min-width: 720px)").matches) $("#note-text").focus();
+    }
   }
 }
 
@@ -118,14 +177,28 @@ $(".tabs").addEventListener("click", (event) => {
   if (button) location.hash = `#/${button.dataset.view}`;
 });
 $(".tabs").addEventListener("keydown", (event) => {
-  if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+  const forward = ["ArrowRight", "ArrowDown"].includes(event.key);
+  if (!forward && !["ArrowLeft", "ArrowUp"].includes(event.key)) return;
+  event.preventDefault();
   const tabs = [...document.querySelectorAll(".tabs [role=tab]")].filter((t) => !t.hidden).map((t) => t.dataset.view);
   const at = tabs.indexOf(getRoute().tab);
-  const next = tabs[(at + (event.key === "ArrowRight" ? 1 : tabs.length - 1)) % tabs.length];
+  const next = tabs[(at + (forward ? 1 : tabs.length - 1)) % tabs.length];
   location.hash = `#/${next}`;
   $(`#tab-${next}`).focus();
 });
 $("#node-back").addEventListener("click", () => (location.hash = "#/map"));
+
+// コンセプトの子タブ（コンセプト／デザイン案）
+$(".subtabs").addEventListener("click", (event) => {
+  const button = event.target.closest("[role=tab]");
+  if (button) location.hash = button.dataset.sub === "designs" ? "#/concept/designs" : "#/concept";
+});
+$(".subtabs").addEventListener("keydown", (event) => {
+  if (!["ArrowLeft", "ArrowRight"].includes(event.key)) return;
+  const next = getRoute().sub === "concept" ? "designs" : "concept";
+  location.hash = next === "designs" ? "#/concept/designs" : "#/concept";
+  $(`#subtab-${next}`).focus();
+});
 
 // ---- 保存と再描画 ----
 
@@ -315,6 +388,7 @@ $("#seed-import").addEventListener("click", () => {
 // ---- 書置き ----
 
 $("#note-author").value = loadAuthor();
+$("#design-author").value = loadAuthor();
 
 $("#note-form").addEventListener("submit", (event) => {
   event.preventDefault();
@@ -327,11 +401,12 @@ $("#note-form").addEventListener("submit", (event) => {
   }
   const author = $("#note-author").value;
   notes = addNote(notes, author, $("#note-text").value);
+  sentIds.add(notes.at(-1).id);
   saveAuthor($("#note-author").value.trim());
   if (session) cloud.addNote(notes.at(-1)).catch(() => (showToast("書置きを送れませんでした。"), pullAll()));
   else if (!saveNotes(notes)) showToast("書置きを保存できませんでした。");
   $("#note-text").value = "";
-  renderNotes(notes, { scroll: true });
+  drawNotes({ scroll: true });
   $("#note-text").focus();
 });
 
@@ -341,7 +416,7 @@ $("#note-list").addEventListener("click", (event) => {
   notes = deleteNote(notes, id);
   if (session) cloud.removeNote(id).catch(() => (showToast("削除できませんでした。"), pullAll()));
   else saveNotes(notes);
-  renderNotes(notes);
+  drawNotes();
 });
 
 // ---- デザイン案 ----
@@ -370,10 +445,12 @@ $("#design-form").addEventListener("submit", async (event) => {
   try {
     if (designs.length >= DESIGN_LIMIT) throw new Error(`保存できるのは${DESIGN_LIMIT}枚までです。古い案を削除してください。`);
     const blob = await prepareImage(file);
-    const design = newDesign(blob, $("#design-caption").value, $("#note-author").value);
+    const design = newDesign(blob, $("#design-caption").value, $("#design-author").value);
+    saveAuthor($("#design-author").value.trim());
     if (session) await cloud.addDesign(design);
     else await putDesign(design);
     $("#design-form").reset();
+    $("#design-author").value = loadAuthor();
     await refreshDesigns();
     channel?.postMessage("designs");
     showToast("デザイン案を追加しました");
@@ -425,7 +502,7 @@ const pullTasks = async () => {
 };
 const pullNotes = async () => {
   notes = await cloud.listNotes();
-  renderNotes(notes, { scroll: true });
+  drawNotes({ scroll: true });
 };
 
 // ストーリーのテーブルがまだなくても、ほかの機能は動くようにする
@@ -514,9 +591,9 @@ function lock() {
   owner = false;
   applyStory(storyRows);
   closeStoryEditor();
-  $("#story-body").replaceChildren();
+  for (const id of ["#story-body", "#concept-body", "#task-list"]) $(id).replaceChildren();
   render();
-  renderNotes(notes);
+  drawNotes();
   renderGallery(designs);
   updateAuthUi();
   gateMessage("");
@@ -607,7 +684,7 @@ const setProposalStatus = (id, status) => {
 };
 
 initStory({
-  state: () => ({ rows: storyRows, proposals, owner, userId: session?.user.id, author: loadAuthor() }),
+  state: () => ({ shared: !!session, rows: storyRows, proposals, owner, userId: session?.user.id, author: loadAuthor() }),
   // 作者が本文を直接書き換える
   save(key, data) {
     const row = storyRow(key, data, loadAuthor() || "作者");
@@ -682,7 +759,7 @@ window.addEventListener("storage", (event) => {
   if (cloudConfigured) return; // 共有を使う設定のときは、この端末の保存は見ない
   if (event.key === NOTES_KEY) {
     notes = loadNotes();
-    renderNotes(notes, { scroll: true });
+    drawNotes({ scroll: true });
     return;
   }
   if (event.key !== null && event.key !== STORAGE_KEY) return;
@@ -696,6 +773,6 @@ if (cloudConfigured) {
 } else {
   updateAuthUi();
   render();
-  renderNotes(notes, { scroll: true });
+  drawNotes({ scroll: true });
   refreshDesigns();
 }

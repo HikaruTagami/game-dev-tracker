@@ -39,53 +39,33 @@
     </main>
 
     <div class="layout">
-    <aside class="side side-left" aria-label="書置き">
-      <section class="panel panel-red" id="board">
-        <h2>書置き</h2>
-        <p id="note-hint" class="side-hint">この端末のブラウザ内にだけ保存されます。</p>
-        <ul id="note-list" class="note-list"></ul>
-        <p id="note-empty" class="empty-message">まだ書置きはありません。</p>
-        <form id="note-form" class="note-form" novalidate>
-          <label class="field"><span>名前</span><input id="note-author" type="text" maxlength="12" autocomplete="off" placeholder="名無し" /></label>
-          <label class="field"><span>メッセージ</span><input id="note-text" type="text" maxlength="200" autocomplete="off" placeholder="例：扉のモデル、確認お願いします" /></label>
-          <button type="submit" class="btn-primary">書き残す</button>
-        </form>
-        <p id="note-error" class="form-error" role="alert" hidden></p>
-      </section>
+    <header class="app-header">
+      <div>
+        <h1>Game Dev Tracker</h1>
+        <p class="app-subtitle">Unityゲーム制作の進捗を管理する</p>
+      </div>
+      <div class="header-actions">
+        <div id="auth-box" class="auth-box" hidden>
+          <span id="auth-state" class="auth-state"></span>
+          <button type="button" id="auth-button" class="btn-secondary">ログイン</button>
+        </div>
+        <button type="button" id="overdue-button" class="overdue-button" aria-pressed="false" disabled>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 21 20H3z" /><path d="M12 10v5M12 17.5v.5" /></svg>
+          <span>期限切れ</span>
+          <span id="overdue-badge" class="overdue-badge" hidden>0</span>
+        </button>
+      </div>
+    </header>
 
-      <section class="panel panel-cyan" id="gallery">
-        <h2>デザイン案</h2>
-        <p class="side-hint">画像を選んで一言を添えると、ここに並びます。押すと大きく表示します。</p>
-        <ul id="design-list" class="design-list"></ul>
-        <p id="design-empty" class="empty-message">まだデザイン案はありません。</p>
-        <form id="design-form" class="note-form" novalidate>
-          <label class="field"><span>画像</span><input id="design-file" type="file" accept="image/png,image/jpeg,image/webp,image/gif" /></label>
-          <label class="field"><span>一言</span><input id="design-caption" type="text" maxlength="60" autocomplete="off" placeholder="例：メインメニュー案2" /></label>
-          <button type="submit" class="btn-primary">追加する</button>
-        </form>
-        <p id="design-error" class="form-error" role="alert" hidden></p>
-      </section>
-    </aside>
+    <nav class="tabs" role="tablist" aria-label="表示の切り替え">
+      <button type="button" role="tab" id="tab-tasks" data-view="tasks" aria-controls="view-tasks" aria-selected="true"><span class="tab-icon" data-icon="tab-tasks"></span><span class="tab-label">タスク</span></button>
+      <button type="button" role="tab" id="tab-map" data-view="map" aria-controls="view-map" aria-selected="false" tabindex="-1"><span class="tab-icon" data-icon="tab-map"></span><span class="tab-label">進捗</span></button>
+      <button type="button" role="tab" id="tab-story" data-view="story" aria-controls="view-story" aria-selected="false" tabindex="-1" hidden><span class="tab-icon" data-icon="tab-story"></span><span class="tab-label">ストーリー</span><span id="badge-story" class="tab-badge" hidden>0</span></button>
+      <button type="button" role="tab" id="tab-concept" data-view="concept" aria-controls="view-concept" aria-selected="false" tabindex="-1"><span class="tab-icon" data-icon="tab-concept"></span><span class="tab-label">コンセプト</span><span id="badge-concept" class="tab-badge" hidden>0</span></button>
+      <button type="button" role="tab" id="tab-chat" data-view="chat" aria-controls="view-chat" aria-selected="false" tabindex="-1"><span class="tab-icon" data-icon="tab-chat"></span><span class="tab-label">チャット</span><span id="badge-chat" class="tab-badge" hidden>0</span></button>
+    </nav>
 
     <main class="app">
-      <header class="app-header">
-        <div>
-          <h1>Game Dev Tracker</h1>
-          <p class="app-subtitle">Unityゲーム制作の進捗を管理する</p>
-        </div>
-        <div class="header-actions">
-          <div id="auth-box" class="auth-box" hidden>
-            <span id="auth-state" class="auth-state"></span>
-            <button type="button" id="auth-button" class="btn-secondary">ログイン</button>
-          </div>
-          <button type="button" id="overdue-button" class="overdue-button" aria-pressed="false" disabled>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 21 20H3z" /><path d="M12 10v5M12 17.5v.5" /></svg>
-            <span>期限切れ</span>
-            <span id="overdue-badge" class="overdue-badge" hidden>0</span>
-          </button>
-        </div>
-      </header>
-
       <!-- 進捗ゲージ（どのタブでも表示） -->
       <section id="hero" class="hero panel" aria-label="全体の進捗">
         <div class="hero-top">
@@ -102,14 +82,9 @@
         <div id="hero-segments" class="segments" role="img"></div>
       </section>
 
-      <nav class="tabs" role="tablist" aria-label="表示の切り替え">
-        <button type="button" role="tab" id="tab-tasks" data-view="tasks" aria-controls="view-tasks" aria-selected="true">タスク</button>
-        <button type="button" role="tab" id="tab-map" data-view="map" aria-controls="view-map" aria-selected="false" tabindex="-1">進捗</button>
-        <button type="button" role="tab" id="tab-story" data-view="story" aria-controls="view-story" aria-selected="false" tabindex="-1" hidden>ストーリー</button>
-      </nav>
-
       <!-- タスクタブ -->
       <div id="view-tasks" role="tabpanel" aria-labelledby="tab-tasks">
+        <div class="tasks-side">
         <section class="panel">
           <h2>タスクを追加</h2>
           <form id="task-form" class="task-form" novalidate>
@@ -126,12 +101,8 @@
           <p id="form-error" class="form-error" role="alert" hidden></p>
         </section>
 
-        <section class="panel">
-          <div class="panel-head">
-            <h2>タスク一覧 <span id="task-count" class="count"></span></h2>
-            <span class="head-actions"><button type="button" id="import-local" class="btn-text" hidden>この端末のタスクをチームに取り込む</button><button type="button" id="seed-import" class="btn-text">シナリオ資料のタスクを追加</button></span>
-          </div>
-
+          <section class="panel" id="filter-panel">
+            <h2>絞り込み</h2>
           <div id="toolbar" class="toolbar">
             <label class="field field-search float">
               <input id="filter-keyword" type="search" placeholder="タイトルで探す" autocomplete="off" />
@@ -148,10 +119,69 @@
             </label>
             <button type="button" id="filter-reset" class="btn-text" hidden>絞り込みを解除</button>
           </div>
+          </section>
+        </div>
+
+        <section class="panel tasks-main">
+          <div class="panel-head">
+            <h2>タスク一覧 <span id="task-count" class="count"></span></h2>
+            <span class="head-actions"><button type="button" id="import-local" class="btn-text" hidden>この端末のタスクをチームに取り込む</button><button type="button" id="seed-import" class="btn-text">シナリオ資料のタスクを追加</button></span>
+          </div>
+
 
           <ul id="task-list" class="task-list"></ul>
           <p id="empty-message" class="empty-message" hidden></p>
         </section>
+      </div>
+
+      <!-- チャットタブ（書置き） -->
+      <div id="view-chat" role="tabpanel" aria-labelledby="tab-chat" hidden>
+        <section class="panel panel-red" id="board">
+          <h2>チャット</h2>
+          <p id="note-hint" class="side-hint">この端末のブラウザ内にだけ保存されます。</p>
+          <ul id="note-list" class="note-list"></ul>
+          <p id="note-empty" class="empty-message">まだメッセージはありません。</p>
+          <form id="note-form" class="chat-form" novalidate>
+            <label class="field chat-name"><span>名前</span><input id="note-author" type="text" maxlength="12" autocomplete="off" placeholder="名無し" /></label>
+            <label class="field chat-text"><span>メッセージ</span><input id="note-text" type="text" maxlength="200" autocomplete="off" placeholder="例：扉のモデル、確認お願いします" /></label>
+            <button type="submit" class="btn-primary">送る</button>
+          </form>
+          <p id="note-error" class="form-error" role="alert" hidden></p>
+        </section>
+      </div>
+
+      <!-- コンセプトタブ（子タブ：コンセプト／デザイン案） -->
+      <div id="view-concept" role="tabpanel" aria-labelledby="tab-concept" hidden>
+        <nav class="subtabs" role="tablist" aria-label="コンセプトの切り替え">
+          <button type="button" role="tab" id="subtab-concept" data-sub="concept" aria-selected="true"><span class="tab-label">コンセプト</span></button>
+          <button type="button" role="tab" id="subtab-designs" data-sub="designs" aria-selected="false" tabindex="-1"><span class="tab-label">デザイン案</span></button>
+        </nav>
+
+        <div id="concept-main">
+          <section class="panel panel-amber">
+            <h2>確定したコンセプト</h2>
+            <p class="side-hint">ゲームの方向性を、項目ごとにまとめます。迷ったときは、ここに戻って確かめます。</p>
+            <p id="concept-role" class="side-hint"></p>
+            <p id="concept-open-count" class="story-meta"></p>
+          </section>
+          <div id="concept-body" class="concept-body"></div>
+        </div>
+
+        <div id="concept-designs" hidden>
+          <section class="panel panel-cyan" id="gallery">
+        <h2>デザイン案</h2>
+        <p class="side-hint">画像を選んで一言を添えると、ここに並びます。押すと大きく表示します。</p>
+        <ul id="design-list" class="design-list"></ul>
+        <p id="design-empty" class="empty-message">まだデザイン案はありません。</p>
+        <form id="design-form" class="note-form" novalidate>
+          <label class="field"><span>名前</span><input id="design-author" type="text" maxlength="12" autocomplete="off" placeholder="名無し" /></label>
+          <label class="field"><span>画像</span><input id="design-file" type="file" accept="image/png,image/jpeg,image/webp,image/gif" /></label>
+          <label class="field"><span>一言</span><input id="design-caption" type="text" maxlength="60" autocomplete="off" placeholder="例：メインメニュー案2" /></label>
+          <button type="submit" class="btn-primary">追加する</button>
+        </form>
+        <p id="design-error" class="form-error" role="alert" hidden></p>
+      </section>
+        </div>
       </div>
 
       <!-- ストーリータブ（ログインして共有を使っているときだけ） -->

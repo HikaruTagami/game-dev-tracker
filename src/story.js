@@ -21,6 +21,23 @@ export function chapterKey(name) {
 export function sceneKey(id) {
   return `scene:${id}`;
 }
+export const conceptKey = (id) => `concept:${id}`;
+
+// コンセプトの項目（中身は共有側に保存する。ここには題と書き方のヒントだけを置く）
+export const CONCEPT_SECTIONS = [
+  { id: "pitch", title: "ひとこと", hint: "このゲームを一言で言うと？（キャッチコピーのつもりで）" },
+  { id: "core", title: "ゲームの核", hint: "プレイヤーに味わってほしい体験は何か。" },
+  { id: "world", title: "世界観・舞台", hint: "いつ・どこで・何が起きているか。" },
+  { id: "mood", title: "雰囲気と演出", hint: "ホラーの方針。怖がらせ方、音と光、あえて見せないもの。" },
+  { id: "cast", title: "主人公と登場人物", hint: "誰が、何を求めて動くか。" },
+  { id: "play", title: "ゲームプレイ", hint: "操作、遊びの流れ、プレイ時間の目安。" },
+  { id: "visual", title: "ビジュアルとUI", hint: "ローポリの見た目、色、フォント、画面の見せ方。" },
+  { id: "sound", title: "サウンド", hint: "BGM・効果音・無音の使い方。" },
+  { id: "scope", title: "規模と制作の方針", hint: "章・場面の数、作らないもの、優先順位。" },
+];
+
+// 未確定事項を持つのは場面だけ（章とコンセプトはあらすじ／本文だけ）
+export const hasPending = (key) => key.startsWith("scene:");
 
 // 未確定事項は、1行に1つ。保存するときは改行でつなぐ。
 export const splitLines = (text) => String(text ?? "").split("\n").map((s) => s.trim()).filter(Boolean);
@@ -45,7 +62,7 @@ export function applyStory(rows) {
 // 項目ごとの今の本文（key は chapter:名前 か scene:番号）
 export function currentText(rows, key) {
   const row = rows.find((r) => r.key === key);
-  if (key.startsWith("chapter:")) return { summary: row?.summary ?? "", pending: "", row };
+  if (!hasPending(key)) return { summary: row?.summary ?? "", pending: "", row };
   const id = Number(key.slice("scene:".length));
   const base = DEFAULTS.get(id);
   return row
@@ -54,7 +71,7 @@ export function currentText(rows, key) {
 }
 
 export function isValidKey(key) {
-  return CHAPTERS.some((c) => c.key === key) || NODES.some((n) => sceneKey(n.id) === key);
+  return CHAPTERS.some((c) => c.key === key) || NODES.some((n) => sceneKey(n.id) === key) || CONCEPT_SECTIONS.some((c) => conceptKey(c.id) === key);
 }
 
 // 入力の確認。問題があれば、画面に出す文章を返す。なければ null。
@@ -94,12 +111,12 @@ export const openCount = (proposals) => proposals.filter((p) => p.status === "op
 
 // 変更案を採用したあとの本文の行
 export function adoptedRow(proposal, by, now = new Date()) {
-  return { key: proposal.key, summary: proposal.summary, pending: proposal.key.startsWith("chapter:") ? "" : proposal.pending, updated_at: now.toISOString(), updated_by: by };
+  return { key: proposal.key, summary: proposal.summary, pending: hasPending(proposal.key) ? proposal.pending : "", updated_at: now.toISOString(), updated_by: by };
 }
 
 // 保存する行（作者が直接書き換えたとき）
 export function storyRow(key, { summary, pending = "" }, by, now = new Date()) {
-  return { key, summary: summary.trim(), pending: key.startsWith("chapter:") ? "" : joinLines(splitLines(pending)), updated_at: now.toISOString(), updated_by: by };
+  return { key, summary: summary.trim(), pending: hasPending(key) ? joinLines(splitLines(pending)) : "", updated_at: now.toISOString(), updated_by: by };
 }
 
 // rows に1行を入れ替え（なければ追加）

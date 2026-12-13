@@ -155,6 +155,8 @@ export function renderOverdueBadge(count, active) {
 let previousDone = null;
 let wasComplete = false;
 
+let heroDrawn = false;
+
 export function renderHero(stats) {
   const hero = $("#hero");
   const doneEl = $("#hero-done");
@@ -180,8 +182,13 @@ export function renderHero(stats) {
 
   const segments = $("#hero-segments");
   segments.replaceChildren(
-    ...["done", "doing", "todo"].flatMap((kind) => Array.from({ length: stats[kind] }, () => el("span", `segment segment-${kind}`))),
+    ...["done", "doing", "todo"]
+      .flatMap((kind) => Array.from({ length: stats[kind] }, () => el("span", `segment segment-${kind}`)))
+      .map((segment, i) => (segment.style.setProperty("--i", Math.min(i, 60)), segment)),
   );
+  // 最初に描いたときだけ、ゲージを左から順に点灯させる
+  segments.classList.toggle("intro", !heroDrawn && stats.total > 0);
+  heroDrawn ||= stats.total > 0;
   segments.setAttribute("aria-label", `進捗：全${stats.total}件のうち、完了${stats.done}件、作業中${stats.doing}件、未着手${stats.todo}件`);
 }
 

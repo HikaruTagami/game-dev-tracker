@@ -1,4 +1,4 @@
-// 画面の左右の欄。左：書置き（チャット風のメモ）、右：ミッション状況（現在地・期限・最近の完了）。
+// チャット（書置き）の描画と、右の欄（ミッション状況：現在地・期限・最近の完了）。
 
 import { NODES } from "./data.js";
 import { daysBetween } from "./tasks.js";
@@ -12,24 +12,42 @@ const formatTime = (iso) => {
   return Number.isNaN(d.getTime()) ? "" : `${pad(d.getMonth() + 1)}/${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 };
 
-// ---- 書置き ----
+// ---- チャット（書置き） ----
 
-export function renderNotes(notes, { scroll = false } = {}) {
+const dayLabel = (iso) => {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  const days = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(d).setHours(0, 0, 0, 0)) / 86400000);
+  return days === 0 ? "今日" : days === 1 ? "昨日" : `${d.getMonth() + 1}/${d.getDate()}`;
+};
+
+let knownNotes = null; // 前に描いたメッセージ（新しく届いたものだけ動かすため）
+
+// 自分のメッセージは右、ほかの人は左。日付が変わるところに区切りを入れる。
+export function renderNotes(notes, { scroll = false, userId = null, mineIds = new Set() } = {}) {
   const list = $("#note-list");
-  list.replaceChildren(
-    ...notes.map((n) => {
-      const li = el("li", "note");
-      li.dataset.id = n.id;
-      const head = el("div", "note-head");
-      const del = el("button", "note-delete", "×");
-      del.type = "button";
-      del.dataset.action = "delete-note";
-      del.setAttribute("aria-label", `${n.author}のメッセージを削除`);
-      head.append(el("span", "note-author", n.author), el("time", "note-time", formatTime(n.at)), del);
-      li.append(head, el("p", "note-text", n.text));
-      return li;
-    }),
-  );
+  const items = [];
+  let day = "";
+  for (const n of notes) {
+    const label = dayLabel(n.at);
+    if (label !== day) {
+      day = label;
+      items.push(el("li", "chat-day", label));
+    }
+    const mine = mineIds.has(n.id) || (userId && n.userId === userId);
+    const li = el("li", `note${mine ? " is-mine" : ""}${knownNotes && !knownNotes.has(n.id) ? " enter" : ""}`);
+    li.dataset.id = n.id;
+    const head = el("div", "note-head");
+    const del = el("button", "note-delete", "×");
+    del.type = "button";
+    del.dataset.action = "delete-note";
+    del.setAttribute("aria-label", `${n.author}のメッセージを削除`);
+    head.append(el("span", "note-author", n.author), el("time", "note-time", formatTime(n.at)), del);
+    li.append(head, el("p", "note-text", n.text));
+    items.push(li);
+  }
+  list.replaceChildren(...items);
+  knownNotes = new Set(notes.map((n) => n.id));
   $("#note-empty").hidden = notes.length > 0;
   if (scroll) list.scrollTop = list.scrollHeight;
 }
