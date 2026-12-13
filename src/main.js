@@ -679,7 +679,7 @@ function startCooldown(seconds) {
   let left = seconds;
   const tick = () => {
     button.disabled = left > 0;
-    button.textContent = left > 0 ? `もう一度送る（${left}秒後）` : "リンクを再送する";
+    button.textContent = left > 0 ? `もう一度送る（${left}秒後）` : "コードを再送する";
     if (left-- <= 0) clearInterval(cooldownTimer);
   };
   tick();
@@ -698,7 +698,7 @@ $("#gate-form").addEventListener("submit", async (event) => {
   try {
     await cloud.sendLoginLink(email);
     $("#gate-code-box").hidden = false;
-    gateMessage("メールを送りました。届いたリンクを開くと、この画面が自動で切り替わります。", true);
+    gateMessage("メールを送りました。届いた6桁のコードを入力してください。", true);
     startCooldown(60);
   } catch (error) {
     const text = error?.message ?? "";

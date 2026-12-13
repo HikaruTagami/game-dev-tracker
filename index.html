@@ -27,11 +27,11 @@
         <form id="gate-form" novalidate hidden>
           <p class="gate-lead">チーム専用です。招待されたメールアドレスでログインしてください。</p>
           <label class="field"><span>メールアドレス</span><input id="gate-email" type="email" autocomplete="email" /></label>
-          <button type="submit" id="gate-send" class="btn-primary">ログイン用のリンクを送る</button>
+          <button type="submit" id="gate-send" class="btn-primary">ログイン用のコードを送る</button>
           <div id="gate-code-box" hidden>
-            <p class="side-hint">メールのリンクを開くと、この画面が自動で切り替わります。メールにコードが書かれている場合は、ここに入力しても入れます。</p>
-            <label class="field"><span>コード（任意）</span><input id="gate-code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="10" /></label>
-            <button type="button" id="gate-verify" class="btn-secondary">コードで入る</button>
+            <p class="side-hint">メールに書かれた6桁の数字を入力してください。メールのリンクを開いても入れます。</p>
+            <label class="field"><span>6桁のコード</span><input id="gate-code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="10" /></label>
+            <button type="button" id="gate-verify" class="btn-primary">ログイン</button>
           </div>
         </form>
         <p id="gate-message" class="form-error" role="status" hidden></p>
