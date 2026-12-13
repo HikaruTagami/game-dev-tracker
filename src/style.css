@@ -354,12 +354,14 @@ h1 {
 
 input,
 select,
+textarea,
 button {
   font: inherit;
 }
 
 input,
-select {
+select,
+textarea {
   padding: 6px 10px;
   border: 2px solid var(--line);
   border-radius: 0;
@@ -1749,4 +1751,163 @@ input[type="file"]::file-selector-button {
 
 #gate-message.is-ok::before {
   content: "";
+}
+
+/* ---- ストーリータブ ---- */
+
+textarea {
+  width: 100%;
+  min-height: 4.5em;
+  resize: vertical;
+  line-height: 1.6;
+}
+
+.story-chapter {
+  margin-bottom: 20px;
+}
+
+.story-scene {
+  margin-top: 18px;
+  padding: 10px 0 0 14px;
+  border-top: 2px dashed var(--line);
+  border-left: 4px solid var(--bar);
+}
+
+.story-scene h3 {
+  margin-bottom: 8px;
+  color: var(--doing);
+}
+
+.story-summary {
+  margin: 0 0 8px;
+  line-height: 1.7;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.story-summary.is-empty {
+  color: var(--text-sub);
+}
+
+.story-meta {
+  margin: 4px 0 0;
+  color: var(--text-sub);
+  font-size: 0.85rem;
+}
+
+.story-pending {
+  margin: 8px 0;
+  padding: 6px 10px;
+  border-left: 4px solid var(--medium);
+  background: var(--bg-2);
+}
+
+.story-pending h4,
+.story-sub {
+  margin: 0 0 4px;
+  color: var(--text-sub);
+  font-size: 0.9rem;
+}
+
+.story-sub {
+  margin-top: 14px;
+}
+
+.story-pending-list {
+  margin: 0;
+  padding-left: 1.2em;
+  line-height: 1.6;
+}
+
+.story-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 6px 0 0;
+}
+
+.story-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 10px 0;
+  padding: 12px;
+  border: 2px solid var(--line);
+  background: var(--bg-2);
+}
+
+.story-editor .form-error {
+  margin: 0;
+}
+
+.story-proposals {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.story-proposal {
+  padding: 8px 12px;
+  border-left: 4px solid var(--cyan, var(--low));
+  background: var(--bg-2);
+}
+
+.story-proposal.is-adopted {
+  border-left-color: var(--done);
+}
+
+.story-proposal.is-rejected {
+  border-left-color: var(--line);
+  color: var(--text-sub);
+}
+
+.story-proposal-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.story-proposal-author {
+  color: var(--text);
+}
+
+.story-proposal-reason {
+  margin: 0 0 6px;
+  color: var(--text-sub);
+}
+
+.story-status {
+  padding: 0 8px;
+  border: 2px solid currentColor;
+  font-size: 0.85rem;
+}
+
+.status-open {
+  color: var(--low);
+}
+
+.status-adopted {
+  color: var(--done);
+}
+
+.status-rejected {
+  color: var(--text-sub);
+}
+
+.story-history {
+  margin-top: 12px;
+}
+
+.story-history > summary {
+  color: var(--text-sub);
+  cursor: pointer;
+}
+
+.story-history > .story-proposals {
+  margin-top: 8px;
 }

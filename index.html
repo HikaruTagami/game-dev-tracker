@@ -105,6 +105,7 @@
       <nav class="tabs" role="tablist" aria-label="表示の切り替え">
         <button type="button" role="tab" id="tab-tasks" data-view="tasks" aria-controls="view-tasks" aria-selected="true">タスク</button>
         <button type="button" role="tab" id="tab-map" data-view="map" aria-controls="view-map" aria-selected="false" tabindex="-1">進捗</button>
+        <button type="button" role="tab" id="tab-story" data-view="story" aria-controls="view-story" aria-selected="false" tabindex="-1" hidden>ストーリー</button>
       </nav>
 
       <!-- タスクタブ -->
@@ -151,6 +152,17 @@
           <ul id="task-list" class="task-list"></ul>
           <p id="empty-message" class="empty-message" hidden></p>
         </section>
+      </div>
+
+      <!-- ストーリータブ（ログインして共有を使っているときだけ） -->
+      <div id="view-story" role="tabpanel" aria-labelledby="tab-story" hidden>
+        <section class="panel panel-amber">
+          <h2>ストーリー</h2>
+          <p class="side-hint">章ごとのあらすじと、場面ごとの流れ・未確定事項をまとめます。</p>
+          <p id="story-role" class="side-hint"></p>
+          <p id="story-open-count" class="story-meta"></p>
+        </section>
+        <div id="story-body"></div>
       </div>
 
       <!-- 進捗タブ -->

@@ -13,6 +13,8 @@ import { cloudConfigured, connectCloud } from "./cloud.js";
 import { DESIGN_LIMIT, listDesigns, newDesign, prepareImage, putDesign, removeDesign } from "./gallery.js";
 import { closeDesign, openDesign, renderGallery, renderNotes, renderStatus } from "./side.js";
 import { focusNodeTitle, renderNodeDetail, renderRoadmap } from "./roadmap.js";
+import { adoptedRow, applyStory, newProposal, storyRow, upsertRow } from "./story.js";
+import { closeStoryEditor, initStory, renderStory } from "./story-view.js";
 import {
   closeEditDialog, fillSelect, focusTaskAction, openEditDialog, readEditForm, readToolbar, renderHero, renderOverdueBadge,
   renderTasksView, shake, showError, showToast, writeToolbar,
@@ -25,6 +27,9 @@ let view = { ...DEFAULT_VIEW }; // タスクタブの絞り込み・並べ替え
 let nodeHideDone = false; // 場面の詳細で「完了を隠す」
 let editingId = null;
 let notes = loadNotes();
+let storyRows = []; // ストーリーの本文（共有側。行がない項目は data.js の初期の文章）
+let proposals = []; // ストーリーの変更案
+let owner = false; // 作者（本文を直接編集でき、変更案を採用・却下できる人）
 let cloud = null; // 共有サービスとの接続（設定がなければ null）
 let session = null; // ログイン中なら共有モード。null ならこの端末だけ
 
@@ -51,9 +56,10 @@ $("#task-priority").value = "medium";
 // ---- 画面の切り替え（URLの # で管理：#/tasks, #/map, #/map/3） ----
 
 function getRoute() {
-  const [, tab, id] = location.hash.match(/^#\/(tasks|map)(?:\/(\d+))?$/) ?? [];
+  const [, tab, id] = location.hash.match(/^#\/(tasks|map|story)(?:\/(\d+))?$/) ?? [];
   const node = NODES.find((n) => n.id === Number(id));
-  return { tab: tab ?? "tasks", node: tab === "map" ? node : undefined };
+  // ストーリーは、ログインして共有を使っているときだけ
+  return { tab: tab === "story" && !session ? "tasks" : tab ?? "tasks", node: tab === "map" ? node : undefined };
 }
 
 let shownKey = "";
@@ -73,12 +79,17 @@ function render(flash = {}) {
     button.setAttribute("aria-selected", String(selected));
     button.tabIndex = selected ? 0 : -1;
   }
+  $("#tab-story").hidden = !session;
+  $("#hero").hidden = tab === "story";
   $("#view-tasks").hidden = tab !== "tasks";
   $("#view-map").hidden = tab !== "map";
+  $("#view-story").hidden = tab !== "story";
   $("#map-overview").hidden = !!node;
   $("#map-detail").hidden = !node;
 
-  if (tab === "tasks") {
+  if (tab === "story") {
+    renderStory();
+  } else if (tab === "tasks") {
     renderTasksView(applyView(tasks, view, today), { today, flash, totalCount: tasks.length, isFiltered: isViewFiltered(view) });
   } else if (node) {
     const nodeTasks = tasks.filter((t) => t.node === node.id);
@@ -108,7 +119,9 @@ $(".tabs").addEventListener("click", (event) => {
 });
 $(".tabs").addEventListener("keydown", (event) => {
   if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
-  const next = getRoute().tab === "tasks" ? "map" : "tasks";
+  const tabs = [...document.querySelectorAll(".tabs [role=tab]")].filter((t) => !t.hidden).map((t) => t.dataset.view);
+  const at = tabs.indexOf(getRoute().tab);
+  const next = tabs[(at + (event.key === "ArrowRight" ? 1 : tabs.length - 1)) % tabs.length];
   location.hash = `#/${next}`;
   $(`#tab-${next}`).focus();
 });
@@ -415,10 +428,32 @@ const pullNotes = async () => {
   renderNotes(notes, { scroll: true });
 };
 
+// ストーリーのテーブルがまだなくても、ほかの機能は動くようにする
+const pullStory = async () => {
+  try {
+    storyRows = await cloud.listStory();
+    applyStory(storyRows);
+    render();
+  } catch (error) {
+    console.warn("ストーリーを読み込めませんでした", error);
+  }
+};
+const pullProposals = async () => {
+  try {
+    proposals = await cloud.listProposals();
+    render();
+  } catch (error) {
+    console.warn("変更案を読み込めませんでした", error);
+  }
+};
+const pullOwner = async () => {
+  owner = await cloud.isOwner(session.user.email).catch(() => false);
+};
+
 async function pullAll() {
   if (!session) return;
   try {
-    await Promise.all([pullTasks(), pullNotes(), refreshDesigns()]);
+    await Promise.all([pullTasks(), pullNotes(), refreshDesigns(), pullOwner().then(() => Promise.all([pullStory(), pullProposals()]))]);
   } catch (error) {
     console.warn("共有データを読み込めませんでした", error);
     showToast("共有データを読み込めませんでした。");
@@ -429,7 +464,7 @@ let refreshTimer = 0;
 function scheduleRefresh(table) {
   if (!session) return;
   clearTimeout(refreshTimer);
-  refreshTimer = setTimeout(() => ({ tasks: pullTasks, notes: pullNotes, designs: refreshDesigns })[table]?.().catch(() => {}), 300);
+  refreshTimer = setTimeout(() => ({ tasks: pullTasks, notes: pullNotes, designs: refreshDesigns, story: pullStory, story_proposals: pullProposals })[table]?.().catch(() => {}), 300);
 }
 
 function updateAuthUi() {
@@ -474,6 +509,12 @@ function lock() {
   closeEditDialog();
   closeDesign();
   designs = [];
+  storyRows = [];
+  proposals = [];
+  owner = false;
+  applyStory(storyRows);
+  closeStoryEditor();
+  $("#story-body").replaceChildren();
   render();
   renderNotes(notes);
   renderGallery(designs);
@@ -552,6 +593,61 @@ $("#import-local").addEventListener("click", () => {
   if (extra.length === 0) return showToast("取り込めるタスクはありません。");
   commit([...tasks, ...extra]);
   showToast(`この端末の${extra.length}件のタスクをチームに取り込みました`);
+});
+
+// ---- ストーリー ----
+
+const sayStoryFailed = () => {
+  showToast("ストーリーを保存できませんでした。");
+  pullStory();
+  pullProposals();
+};
+const setProposalStatus = (id, status) => {
+  proposals = proposals.map((p) => (p.id === id ? { ...p, status, decided_at: new Date().toISOString() } : p));
+};
+
+initStory({
+  state: () => ({ rows: storyRows, proposals, owner, userId: session?.user.id, author: loadAuthor() }),
+  // 作者が本文を直接書き換える
+  save(key, data) {
+    const row = storyRow(key, data, loadAuthor() || "作者");
+    storyRows = upsertRow(storyRows, row);
+    applyStory(storyRows);
+    render();
+    cloud.saveStory(row).catch(sayStoryFailed);
+  },
+  // 仲間が変更案を出す
+  propose(key, data) {
+    const proposal = { ...newProposal(key, data, data.author), user_id: session.user.id };
+    saveAuthor(proposal.author === "名無し" ? "" : proposal.author);
+    proposals = [...proposals, proposal];
+    render();
+    const { user_id, ...row } = proposal;
+    cloud.addProposal(row).catch(sayStoryFailed);
+    showToast("変更案を出しました");
+  },
+  // 作者が採用する：本文に反映してから、案を「採用」にする
+  adopt(id) {
+    const proposal = proposals.find((p) => p.id === id);
+    if (!proposal) return;
+    const row = adoptedRow(proposal, loadAuthor() || "作者");
+    storyRows = upsertRow(storyRows, row);
+    applyStory(storyRows);
+    setProposalStatus(id, "adopted");
+    render();
+    cloud.saveStory(row).then(() => cloud.decideProposal(id, "adopted")).catch(sayStoryFailed);
+    showToast("本文に反映しました");
+  },
+  reject(id) {
+    setProposalStatus(id, "rejected");
+    render();
+    cloud.decideProposal(id, "rejected").catch(sayStoryFailed);
+  },
+  withdraw(id) {
+    proposals = proposals.filter((p) => p.id !== id);
+    render();
+    cloud.removeProposal(id).catch(sayStoryFailed);
+  },
 });
 
 async function boot() {

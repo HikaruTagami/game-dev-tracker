@@ -81,6 +81,25 @@ export async function connectCloud() {
     addNote: (note) => enqueue(async () => check(await client.from("notes").insert(note))),
     removeNote: (id) => enqueue(async () => check(await client.from("notes").delete().eq("id", id))),
 
+    // ---- ストーリー ----
+    // 作者（本文を直接書き換えられる人）かどうか。owners に自分のメールがあれば作者。
+    async isOwner(email) {
+      const rows = check(await client.from("owners").select("email"));
+      return rows.some((r) => r.email.toLowerCase() === String(email).toLowerCase());
+    },
+    async listStory() {
+      await queue;
+      return check(await client.from("story").select("*"));
+    },
+    saveStory: (row) => enqueue(async () => check(await client.from("story").upsert({ ...row, updated_at: new Date().toISOString() }))),
+    async listProposals() {
+      await queue;
+      return check(await client.from("story_proposals").select("*").order("created_at", { ascending: true }));
+    },
+    addProposal: (p) => enqueue(async () => check(await client.from("story_proposals").insert(p))),
+    decideProposal: (id, status) => enqueue(async () => check(await client.from("story_proposals").update({ status, decided_at: new Date().toISOString() }).eq("id", id))),
+    removeProposal: (id) => enqueue(async () => check(await client.from("story_proposals").delete().eq("id", id))),
+
     // ---- デザイン案 ----
     async listDesigns() {
       await queue;
@@ -109,7 +128,7 @@ export async function connectCloud() {
     // table は "tasks" | "notes" | "designs"。通知が来なくても、定期的に確認する側で補う。
     subscribe(onChange) {
       const channel = client.channel("game-dev-tracker");
-      for (const table of ["tasks", "notes", "designs"]) channel.on("postgres_changes", { event: "*", schema: "public", table }, () => onChange(table));
+      for (const table of ["tasks", "notes", "designs", "story", "story_proposals"]) channel.on("postgres_changes", { event: "*", schema: "public", table }, () => onChange(table));
       channel.subscribe();
       return () => client.removeChannel(channel);
     },
