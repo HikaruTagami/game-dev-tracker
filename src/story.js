@@ -21,22 +21,45 @@ export function chapterKey(name) {
 export function sceneKey(id) {
   return `scene:${id}`;
 }
-export const conceptKey = (id) => `concept:${id}`;
 
-// コンセプトの項目（中身は共有側に保存する。ここには題と書き方のヒントだけを置く）
+// 世界観・舞台のカード（中身は共有側に保存する。ここには題と書き方のヒントだけを置く）
 export const CONCEPT_SECTIONS = [
   { id: "pitch", title: "ひとこと", hint: "このゲームを一言で言うと？（キャッチコピーのつもりで）" },
   { id: "core", title: "ゲームの核", hint: "プレイヤーに味わってほしい体験は何か。" },
   { id: "world", title: "世界観・舞台", hint: "いつ・どこで・何が起きているか。" },
   { id: "mood", title: "雰囲気と演出", hint: "ホラーの方針。怖がらせ方、音と光、あえて見せないもの。" },
-  { id: "cast", title: "主人公と登場人物", hint: "誰が、何を求めて動くか。" },
   { id: "play", title: "ゲームプレイ", hint: "操作、遊びの流れ、プレイ時間の目安。" },
-  { id: "visual", title: "ビジュアルとUI", hint: "ローポリの見た目、色、フォント、画面の見せ方。" },
-  { id: "sound", title: "サウンド", hint: "BGM・効果音・無音の使い方。" },
-  { id: "scope", title: "規模と制作の方針", hint: "章・場面の数、作らないもの、優先順位。" },
+  { id: "memo", title: "方針メモ", hint: "音の方針、規模、作らないもの、優先順位など。" },
 ];
 
-// 未確定事項を持つのは場面だけ（章とコンセプトはあらすじ／本文だけ）
+// キャラクター。タブごとに、同じ項目の欄を持つ。色はタブとカードの縁に使う。
+export const CHARACTERS = [
+  { id: "main", title: "主人公", color: "#5fd39a" },
+  { id: "friend", title: "親友", color: "#6fb5ff" },
+  { id: "a", title: "A", color: "#e0707a" },
+  { id: "captain", title: "船長", color: "#e0b050" },
+];
+
+export const CHAR_FIELDS = [
+  { id: "name", title: "名前", hint: "呼び名・本名・ゲーム内の表示名。", rows: 2 },
+  { id: "role", title: "立場・ひとこと", hint: "物語での立場を一言で。（例：墜落船の唯一の生存者）" },
+  { id: "look", title: "見た目・デザインの文言", hint: "服装、体つき、色、ローポリでの特徴、シルエット。" },
+  { id: "personality", title: "性格・背景", hint: "性格、過去、何を求めて動くか。" },
+  { id: "voice", title: "口調・セリフ例", hint: "話し方の癖と、代表的なセリフ。" },
+  { id: "usage", title: "ゲーム上での扱い", hint: "操作できるか、味方か敵か、ギミックや演出での役割。" },
+  { id: "scenes", title: "登場場面", hint: "どの場面に出るか。（例：場面1・2・5・10）" },
+];
+
+export const conceptKey = (id) => `concept:${id}`;
+export const charKey = (cid, field) => `char:${cid}:${field}`;
+
+// 画面の種類ごとにキーを見分ける
+export const isStoryKey = (key) => key.startsWith("scene:") || key.startsWith("chapter:");
+export const isConceptKey = (key) => key.startsWith("concept:") || key.startsWith("char:");
+export const charOfKey = (key) => (key.startsWith("char:") ? key.split(":")[1] : "");
+export const fieldMeta = (key) => CHAR_FIELDS.find((f) => key.startsWith("char:") && f.id === key.split(":")[2]);
+
+// 未確定事項を持つのは場面だけ（それ以外は本文だけ）
 export const hasPending = (key) => key.startsWith("scene:");
 
 // 未確定事項は、1行に1つ。保存するときは改行でつなぐ。
@@ -71,7 +94,8 @@ export function currentText(rows, key) {
 }
 
 export function isValidKey(key) {
-  return CHAPTERS.some((c) => c.key === key) || NODES.some((n) => sceneKey(n.id) === key) || CONCEPT_SECTIONS.some((c) => conceptKey(c.id) === key);
+  return CHAPTERS.some((c) => c.key === key) || NODES.some((n) => sceneKey(n.id) === key) || CONCEPT_SECTIONS.some((c) => conceptKey(c.id) === key)
+    || CHARACTERS.some((c) => CHAR_FIELDS.some((f) => charKey(c.id, f.id) === key));
 }
 
 // 入力の確認。問題があれば、画面に出す文章を返す。なければ null。

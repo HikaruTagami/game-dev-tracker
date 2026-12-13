@@ -3,7 +3,7 @@
 
 const DB_NAME = "game-dev-tracker";
 const STORE = "designs";
-export const DESIGN_LIMIT = 60;
+export const DESIGN_LIMIT = 200;
 export const CAPTION_MAX = 60;
 export const IMAGE_TYPES = ["image/png", "image/jpeg", "image/webp", "image/gif"];
 const MAX_BYTES = 15 * 1024 * 1024;
@@ -40,8 +40,11 @@ export const removeDesign = (id) => run("readwrite", (s) => s.delete(id));
 
 export const cleanCaption = (text) => String(text ?? "").replace(/\s+/g, " ").trim().slice(0, CAPTION_MAX);
 
-export const newDesign = (blob, caption, author, now = new Date()) => ({
-  id: `d-${now.getTime()}-${Math.random().toString(36).slice(2, 6)}`,
+// 画像の置き場所（種類）は、IDの先頭に入れる。例：illust~d-…（先頭がないものは「デザイン案」）
+export const kindOf = (design) => (design.id.includes("~") ? design.id.split("~")[0] : "idea");
+
+export const newDesign = (blob, caption, author, now = new Date(), kind = "idea") => ({
+  id: `${kind === "idea" ? "" : `${kind}~`}d-${now.getTime()}-${Math.random().toString(36).slice(2, 6)}`,
   caption: cleanCaption(caption),
   author: String(author ?? "").trim().slice(0, 12) || "名無し",
   at: now.toISOString(),

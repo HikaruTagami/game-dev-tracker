@@ -150,16 +150,19 @@
         </section>
       </div>
 
-      <!-- コンセプトタブ（子タブ：コンセプト／デザイン案） -->
-      <div id="view-concept" role="tabpanel" aria-labelledby="tab-concept" hidden>
+      <!-- コンセプトタブ（子タブ：世界観／キャラクター／イラスト／デザイン案） -->
+      <div id="view-concept" role="tabpanel" aria-labelledby="tab-concept" data-area="world" hidden>
         <nav class="subtabs" role="tablist" aria-label="コンセプトの切り替え">
-          <button type="button" role="tab" id="subtab-concept" data-sub="concept" aria-selected="true"><span class="tab-label">コンセプト</span></button>
+          <button type="button" role="tab" id="subtab-world" data-sub="world" aria-selected="true"><span class="tab-label">世界観・舞台</span><span id="subbadge-world" class="tab-badge" hidden></span></button>
+          <button type="button" role="tab" id="subtab-chars" data-sub="chars" aria-selected="false" tabindex="-1"><span class="tab-label">キャラクター</span><span id="subbadge-chars" class="tab-badge" hidden></span></button>
+          <button type="button" role="tab" id="subtab-illust" data-sub="illust" aria-selected="false" tabindex="-1"><span class="tab-label">イラスト</span></button>
           <button type="button" role="tab" id="subtab-designs" data-sub="designs" aria-selected="false" tabindex="-1"><span class="tab-label">デザイン案</span></button>
         </nav>
 
+        <!-- 世界観・舞台 -->
         <div id="concept-main">
-          <section class="panel panel-amber">
-            <h2>確定したコンセプト</h2>
+          <section class="panel acc-panel">
+            <h2>世界観・舞台</h2>
             <p class="side-hint">ゲームの方向性を、項目ごとにまとめます。迷ったときは、ここに戻って確かめます。</p>
             <p id="concept-role" class="side-hint"></p>
             <p id="concept-open-count" class="story-meta"></p>
@@ -167,20 +170,37 @@
           <div id="concept-body" class="concept-body"></div>
         </div>
 
+        <!-- キャラクター（人物ごとのタブ） -->
+        <div id="concept-chars" hidden>
+          <nav class="chartabs" role="tablist" aria-label="キャラクターの切り替え">
+            <button type="button" role="tab" id="chartab-main" data-char="main" aria-selected="true"><span class="char-dot"></span><span class="char-title">主人公</span><span id="charname-main" class="char-name"></span><span id="charbadge-main" class="tab-badge" hidden></span></button>
+            <button type="button" role="tab" id="chartab-friend" data-char="friend" aria-selected="false" tabindex="-1"><span class="char-dot"></span><span class="char-title">親友</span><span id="charname-friend" class="char-name"></span><span id="charbadge-friend" class="tab-badge" hidden></span></button>
+            <button type="button" role="tab" id="chartab-a" data-char="a" aria-selected="false" tabindex="-1"><span class="char-dot"></span><span class="char-title">A</span><span id="charname-a" class="char-name"></span><span id="charbadge-a" class="tab-badge" hidden></span></button>
+            <button type="button" role="tab" id="chartab-captain" data-char="captain" aria-selected="false" tabindex="-1"><span class="char-dot"></span><span class="char-title">船長</span><span id="charname-captain" class="char-name"></span><span id="charbadge-captain" class="tab-badge" hidden></span></button>
+          </nav>
+          <p id="char-role" class="side-hint"></p>
+          <div id="char-galleries"></div>
+          <div id="char-body" class="concept-body char-body"></div>
+        </div>
+
+        <!-- イラスト（確定案のファイル） -->
+        <div id="concept-illust" hidden></div>
+
+        <!-- デザイン案（検討中の画像） -->
         <div id="concept-designs" hidden>
           <section class="panel panel-cyan" id="gallery">
-        <h2>デザイン案</h2>
-        <p class="side-hint">画像を選んで一言を添えると、ここに並びます。押すと大きく表示します。</p>
-        <ul id="design-list" class="design-list"></ul>
-        <p id="design-empty" class="empty-message">まだデザイン案はありません。</p>
-        <form id="design-form" class="note-form" novalidate>
-          <label class="field"><span>名前</span><input id="design-author" type="text" maxlength="12" autocomplete="off" placeholder="名無し" /></label>
-          <label class="field"><span>画像</span><input id="design-file" type="file" accept="image/png,image/jpeg,image/webp,image/gif" /></label>
-          <label class="field"><span>一言</span><input id="design-caption" type="text" maxlength="60" autocomplete="off" placeholder="例：メインメニュー案2" /></label>
-          <button type="submit" class="btn-primary">追加する</button>
-        </form>
-        <p id="design-error" class="form-error" role="alert" hidden></p>
-      </section>
+            <h2>デザイン案</h2>
+            <p class="side-hint">検討中の画像を置く場所です。画像を選んで一言を添えると、ここに並びます。押すと大きく表示します。</p>
+            <ul id="design-list" class="design-list" data-kind="idea"></ul>
+            <p id="design-empty" class="empty-message design-empty" data-kind="idea">まだデザイン案はありません。</p>
+            <form id="design-form" class="note-form" data-kind="idea" novalidate>
+              <label class="field"><span>名前</span><input id="design-author" name="author" type="text" maxlength="12" autocomplete="off" placeholder="名無し" /></label>
+              <label class="field"><span>画像</span><input id="design-file" name="file" type="file" accept="image/png,image/jpeg,image/webp,image/gif" /></label>
+              <label class="field"><span>一言</span><input id="design-caption" name="caption" type="text" maxlength="60" autocomplete="off" placeholder="例：メインメニュー案2" /></label>
+              <button type="submit" class="btn-primary">追加する</button>
+            </form>
+            <p id="design-error" class="form-error design-error" role="alert" hidden></p>
+          </section>
         </div>
       </div>
 

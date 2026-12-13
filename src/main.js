@@ -10,10 +10,10 @@ import { STORAGE_KEY, loadTasks, saveTasks } from "./storage.js";
 import { renderCharts } from "./charts.js";
 import { NOTES_KEY, addNote, deleteNote, loadAuthor, loadNotes, saveAuthor, saveNotes, validateNote } from "./notes.js";
 import { cloudConfigured, connectCloud } from "./cloud.js";
-import { DESIGN_LIMIT, listDesigns, newDesign, prepareImage, putDesign, removeDesign } from "./gallery.js";
-import { closeDesign, openDesign, renderGallery, renderNotes, renderStatus } from "./side.js";
+import { DESIGN_LIMIT, kindOf, listDesigns, newDesign, prepareImage, putDesign, removeDesign } from "./gallery.js";
+import { closeDesign, galleryPanel, openDesign, renderGallery, renderNotes, renderStatus } from "./side.js";
 import { focusNodeTitle, renderNodeDetail, renderRoadmap } from "./roadmap.js";
-import { adoptedRow, applyStory, newProposal, openCount, storyRow, upsertRow } from "./story.js";
+import { CHARACTERS, adoptedRow, applyStory, isConceptKey, isStoryKey, newProposal, openCount, storyRow, upsertRow } from "./story.js";
 import { closeStoryEditor, initStory, renderConcept, renderStory } from "./story-view.js";
 import { iconSvg } from "./icons.js";
 import {
@@ -58,12 +58,18 @@ $("#task-priority").value = "medium";
 
 for (const span of document.querySelectorAll("[data-icon]")) span.innerHTML = iconSvg(span.dataset.icon);
 
+const SUBS = ["chars", "illust", "designs"];
+
 function getRoute() {
-  const [, tab, arg] = location.hash.match(/^#\/(tasks|map|story|concept|chat)(?:\/(\w+))?$/) ?? [];
+  const [, tab, arg, arg2] = location.hash.match(/^#\/(tasks|map|story|concept|chat)(?:\/(\w+))?(?:\/(\w+))?$/) ?? [];
   const node = tab === "map" ? NODES.find((n) => n.id === Number(arg)) : undefined;
+  const sub = tab === "concept" && SUBS.includes(arg) ? arg : "world";
+  const char = CHARACTERS.some((c) => c.id === arg2) ? arg2 : "main";
   // ストーリーは、ログインして共有を使っているときだけ
-  return { tab: tab === "story" && !session ? "tasks" : tab ?? "tasks", node, sub: tab === "concept" && arg === "designs" ? "designs" : "concept" };
+  return { tab: tab === "story" && !session ? "tasks" : tab ?? "tasks", node, sub, char };
 }
+
+const conceptHash = (sub, char) => (sub === "world" ? "#/concept" : sub === "chars" ? `#/concept/chars/${char}` : `#/concept/${sub}`);
 
 let shownKey = "";
 
@@ -110,7 +116,7 @@ const VIEWS = ["tasks", "map", "story", "concept", "chat"];
 function render(flash = {}) {
   const today = getTodayString();
   const stats = computeStats(tasks, today);
-  const { tab, node, sub } = getRoute();
+  const { tab, node, sub, char } = getRoute();
 
   renderHero(stats);
   renderStatus(tasks, stats, today);
@@ -130,12 +136,19 @@ function render(flash = {}) {
   $("#tab-story").hidden = !session;
   $("#hero").hidden = tab !== "tasks" && tab !== "map";
   for (const name of VIEWS) $(`#view-${name}`).hidden = tab !== name;
-  $("#concept-main").hidden = sub !== "concept";
-  $("#concept-designs").hidden = sub !== "designs";
+  $("#view-concept").dataset.area = sub;
+  for (const [id, name] of [["#concept-main", "world"], ["#concept-chars", "chars"], ["#concept-illust", "illust"], ["#concept-designs", "designs"]]) $(id).hidden = sub !== name;
+  for (const button of document.querySelectorAll(".chartabs [role=tab]")) {
+    const selected = button.dataset.char === char;
+    button.setAttribute("aria-selected", String(selected));
+    button.tabIndex = selected ? 0 : -1;
+  }
+  for (const host of document.querySelectorAll("#char-galleries > [data-char]")) host.hidden = host.dataset.char !== char;
+  $("#char-galleries").style.setProperty("--acc", CHARACTERS.find((c) => c.id === char).color);
   $("#map-overview").hidden = !!node;
   $("#map-detail").hidden = !node;
-  setBadge("#badge-story", session ? openCount(proposals.filter((p) => !p.key.startsWith("concept:"))) : 0);
-  setBadge("#badge-concept", session ? openCount(proposals.filter((p) => p.key.startsWith("concept:"))) : 0);
+  setBadge("#badge-story", session ? openCount(proposals.filter((p) => isStoryKey(p.key))) : 0);
+  setBadge("#badge-concept", session ? openCount(proposals.filter((p) => isConceptKey(p.key))) : 0);
   updateChatBadge();
 
   if (tab === "story") {
@@ -155,7 +168,7 @@ function render(flash = {}) {
   }
 
   // 画面を切り替えた直後だけ、先頭へ戻して、表示に動きをつける（場面の詳細は見出しにフォーカス）
-  const key = `${tab}/${node?.id ?? ""}/${tab === "concept" ? sub : ""}`;
+  const key = `${tab}/${node?.id ?? ""}/${tab === "concept" ? sub + char : ""}`;
   if (key !== shownKey) {
     const first = shownKey === "";
     shownKey = key;
@@ -188,17 +201,27 @@ $(".tabs").addEventListener("keydown", (event) => {
 });
 $("#node-back").addEventListener("click", () => (location.hash = "#/map"));
 
-// コンセプトの子タブ（コンセプト／デザイン案）
+// コンセプトの子タブ（世界観／キャラクター／イラスト／デザイン案）とキャラクターのタブ
 $(".subtabs").addEventListener("click", (event) => {
   const button = event.target.closest("[role=tab]");
-  if (button) location.hash = button.dataset.sub === "designs" ? "#/concept/designs" : "#/concept";
+  if (button) location.hash = conceptHash(button.dataset.sub, getRoute().char);
 });
-$(".subtabs").addEventListener("keydown", (event) => {
-  if (!["ArrowLeft", "ArrowRight"].includes(event.key)) return;
-  const next = getRoute().sub === "concept" ? "designs" : "concept";
-  location.hash = next === "designs" ? "#/concept/designs" : "#/concept";
-  $(`#subtab-${next}`).focus();
+function arrowKeys(container, attr, current, go) {
+  container.addEventListener("keydown", (event) => {
+    const forward = event.key === "ArrowRight";
+    if (!forward && event.key !== "ArrowLeft") return;
+    const ids = [...container.querySelectorAll("[role=tab]")].map((b) => b.dataset[attr]);
+    const next = ids[(ids.indexOf(current()) + (forward ? 1 : ids.length - 1)) % ids.length];
+    go(next);
+    container.querySelector(`[data-${attr}="${next}"]`).focus();
+  });
+}
+arrowKeys($(".subtabs"), "sub", () => getRoute().sub, (sub) => (location.hash = conceptHash(sub, getRoute().char)));
+$(".chartabs").addEventListener("click", (event) => {
+  const button = event.target.closest("[role=tab]");
+  if (button) location.hash = conceptHash("chars", button.dataset.char);
 });
+arrowKeys($(".chartabs"), "char", () => getRoute().char, (char) => (location.hash = conceptHash("chars", char)));
 
 // ---- 保存と再描画 ----
 
@@ -388,7 +411,6 @@ $("#seed-import").addEventListener("click", () => {
 // ---- 書置き ----
 
 $("#note-author").value = loadAuthor();
-$("#design-author").value = loadAuthor();
 
 $("#note-form").addEventListener("submit", (event) => {
   event.preventDefault();
@@ -435,33 +457,55 @@ async function refreshDesigns() {
 }
 channel?.addEventListener("message", () => !cloudConfigured && refreshDesigns());
 
-$("#design-form").addEventListener("submit", async (event) => {
+// 画像の置き場（デザイン案・イラスト・キャラクターごと）を組み立てる
+const illustHost = $("#concept-illust");
+illustHost.append(galleryPanel("illust", { title: "確定イラスト", hint: "完成・確定したイラストを、ファイルでアップロードします。検討中の画像は「デザイン案」へ。押すと大きく表示します。", caption: "例：タイトル画面の背景（確定）", empty: "まだ確定イラストはありません。" }));
+for (const c of CHARACTERS) {
+  const host = document.createElement("div");
+  host.dataset.char = c.id;
+  host.style.setProperty("--acc", c.color);
+  host.append(galleryPanel(`char-${c.id}`, { title: `${c.title}のキャラクターデザイン`, hint: "確定したデザイン画（正面・全身・表情など）をアップロードします。押すと大きく表示します。", caption: "例：正面・全身（確定）", empty: "まだデザイン画はありません。" }));
+  $("#char-galleries").append(host);
+}
+for (const input of document.querySelectorAll("#view-concept form[data-kind] [name=author]")) input.value = loadAuthor();
+
+$("#view-concept").addEventListener("submit", async (event) => {
+  const form = event.target.closest("form[data-kind]");
+  if (!form) return;
   event.preventDefault();
-  const file = $("#design-file").files[0];
-  const submit = $("#design-form button[type=submit]");
-  if (!file) return showError("#design-error", "#design-file", "画像を選んでください。");
-  showError("#design-error", "#design-file", "");
+  const kind = form.dataset.kind;
+  const error = form.nextElementSibling;
+  const fileInput = form.elements.file;
+  const setError = (message) => {
+    error.textContent = message;
+    error.hidden = message === "";
+    fileInput.setAttribute("aria-invalid", String(message !== ""));
+  };
+  const submit = form.querySelector("button[type=submit]");
+  const file = fileInput.files[0];
+  if (!file) return setError("画像を選んでください。");
+  setError("");
   submit.disabled = true;
   try {
-    if (designs.length >= DESIGN_LIMIT) throw new Error(`保存できるのは${DESIGN_LIMIT}枚までです。古い案を削除してください。`);
+    if (designs.length >= DESIGN_LIMIT) throw new Error(`保存できるのは${DESIGN_LIMIT}枚までです。古い画像を削除してください。`);
     const blob = await prepareImage(file);
-    const design = newDesign(blob, $("#design-caption").value, $("#design-author").value);
-    saveAuthor($("#design-author").value.trim());
+    const design = newDesign(blob, form.elements.caption.value, form.elements.author.value, new Date(), kind);
+    saveAuthor(form.elements.author.value.trim());
     if (session) await cloud.addDesign(design);
     else await putDesign(design);
-    $("#design-form").reset();
-    $("#design-author").value = loadAuthor();
+    form.reset();
+    form.elements.author.value = loadAuthor();
     await refreshDesigns();
     channel?.postMessage("designs");
-    showToast("デザイン案を追加しました");
-  } catch (error) {
-    showError("#design-error", "#design-file", error?.message?.includes("画像") || error?.message?.includes("まで") ? error.message : "画像を保存できませんでした。");
+    showToast("画像を追加しました");
+  } catch (e) {
+    setError(e?.message?.includes("画像") || e?.message?.includes("まで") ? e.message : "画像を保存できませんでした。");
   } finally {
     submit.disabled = false;
   }
 });
 
-$("#design-list").addEventListener("click", (event) => {
+$("#view-concept").addEventListener("click", (event) => {
   const id = event.target.closest(".design-thumb")?.dataset.id;
   const design = designs.find((d) => d.id === id);
   if (design) openDesign(design);
@@ -591,7 +635,7 @@ function lock() {
   owner = false;
   applyStory(storyRows);
   closeStoryEditor();
-  for (const id of ["#story-body", "#concept-body", "#task-list"]) $(id).replaceChildren();
+  for (const id of ["#story-body", "#concept-body", "#char-body", "#task-list"]) $(id).replaceChildren();
   render();
   drawNotes();
   renderGallery(designs);
@@ -684,7 +728,7 @@ const setProposalStatus = (id, status) => {
 };
 
 initStory({
-  state: () => ({ shared: !!session, rows: storyRows, proposals, owner, userId: session?.user.id, author: loadAuthor() }),
+  state: () => ({ concept: getRoute(), shared: !!session, rows: storyRows, proposals, owner, userId: session?.user.id, author: loadAuthor() }),
   // 作者が本文を直接書き換える
   save(key, data) {
     const row = storyRow(key, data, loadAuthor() || "作者");

@@ -1,7 +1,7 @@
 // ストーリータブの画面。章 → 場面の順に、あらすじと未確定事項と「変更案」を並べる。
 // 作者：本文を直接編集し、変更案を採用・却下できる。ほかの仲間：読んで、変更案を出せる。
 
-import { CHAPTERS, CONCEPT_SECTIONS, AUTHOR_MAX, PENDING_MAX, REASON_MAX, SUMMARY_MAX, chapterKey, conceptKey, currentText, hasPending, openCount, proposalsFor, sceneKey, splitLines, validateStoryInput } from "./story.js";
+import { CHARACTERS, CHAR_FIELDS, CHAPTERS, CONCEPT_SECTIONS, charKey, charOfKey, fieldMeta, isConceptKey, isStoryKey, AUTHOR_MAX, PENDING_MAX, REASON_MAX, SUMMARY_MAX, chapterKey, conceptKey, currentText, hasPending, openCount, proposalsFor, sceneKey, splitLines, validateStoryInput } from "./story.js";
 
 const $ = (selector) => document.querySelector(selector);
 const el = (tag, className, text) => Object.assign(document.createElement(tag), { className: className ?? "", textContent: text ?? "" });
@@ -44,7 +44,8 @@ function editor(key, state) {
     const author = Object.assign(document.createElement("input"), { name: "author", type: "text", value: draft.author, maxLength: AUTHOR_MAX, placeholder: "名無し" });
     form.append(field("名前", author));
   }
-  form.append(field(propose ? "変更後のあらすじ" : "あらすじ", textarea("summary", draft.summary, 6, SUMMARY_MAX)));
+  const story = isStoryKey(key);
+  form.append(field(propose ? (story ? "変更後のあらすじ" : "変更後の内容") : story ? "あらすじ" : "内容", textarea("summary", draft.summary, story ? 6 : fieldMeta(key)?.rows ?? 5, SUMMARY_MAX)));
   if (hasPending(key)) form.append(field("未確定事項（1行に1つ）", textarea("pending", draft.pending, 3, PENDING_MAX)));
   if (propose) form.append(field("変更したい理由", Object.assign(document.createElement("input"), { name: "reason", type: "text", value: draft.reason, maxLength: REASON_MAX, placeholder: "例：Aの動機をもう少し早く見せたい" })));
   if (draft.error) {
@@ -142,7 +143,7 @@ const openFor = (state, key) => openCount(state.proposals.filter((p) => p.key ==
 export function renderStory() {
   if (!api) return;
   const state = api.state();
-  const storyProposals = state.proposals.filter((p) => !p.key.startsWith("concept:"));
+  const storyProposals = state.proposals.filter((p) => isStoryKey(p.key));
   const total = openCount(storyProposals);
   $("#story-role").textContent = state.owner
     ? "あなたは作者です。本文を直接編集でき、仲間の変更案を採用・却下できます。"
@@ -170,33 +171,57 @@ export function renderStory() {
   );
 }
 
-// コンセプトタブ：項目ごとのカード
-export function renderConcept() {
-  if (!api) return;
-  const state = api.state();
-  const total = openCount(state.proposals.filter((p) => p.key.startsWith("concept:")));
-  $("#concept-role").textContent = !state.shared
-    ? "ログインして共有を使うと、ここにコンセプトをまとめられます。"
+// コンセプトタブ：世界観のカードと、キャラクターごとの欄
+const ROLE_TEXT = (state) =>
+  !state.shared
+    ? "ログインして共有を使うと、ここに書いてまとめられます。画像のアップロードは、ログインなしでも使えます。"
     : state.owner
       ? "あなたは作者です。本文を直接編集でき、仲間の変更案を採用・却下できます。"
       : "変更したい点は、各項目の「変更案を出す」から送れます。作者が採用すると、本文に反映されます。";
-  $("#concept-open-count").textContent = state.shared ? (total ? `検討中の変更案：${total}件` : "検討中の変更案はありません。") : "";
 
-  const body = $("#concept-body");
-  keepingFocus(body, () =>
-    body.replaceChildren(
-      ...(state.shared
-        ? CONCEPT_SECTIONS.map((sec) => {
-            const card = el("section", "panel concept-card");
-            card.dataset.id = sec.id;
-            const head = el("h2", "", sec.title);
-            countBadge(head, openFor(state, conceptKey(sec.id)));
-            card.append(head, renderItem(conceptKey(sec.id), state, sec.hint));
-            return card;
-          })
-        : []),
-    ),
-  );
+const openIn = (state, test) => openCount(state.proposals.filter((p) => test(p.key)));
+
+function card(key, title, hint, state, extra = "") {
+  const section = el("section", `panel acc-panel concept-card ${extra}`.trim());
+  section.dataset.key = key;
+  const head = el("h2", "", title);
+  countBadge(head, openFor(state, key));
+  section.append(head, renderItem(key, state, hint));
+  return section;
+}
+
+export function renderConcept() {
+  if (!api) return;
+  const state = api.state();
+  const { sub, char } = state.concept;
+  const worldOpen = openIn(state, (k) => k.startsWith("concept:"));
+  $("#concept-role").textContent = ROLE_TEXT(state);
+  $("#concept-open-count").textContent = state.shared ? (worldOpen ? `検討中の変更案：${worldOpen}件` : "検討中の変更案はありません。") : "";
+  $("#char-role").textContent = ROLE_TEXT(state);
+
+  // 子タブ・キャラクタータブの件数と、保存した名前
+  const mark = (selector, n) => {
+    const b = $(selector);
+    b.textContent = n ? String(n) : "";
+    b.hidden = !n;
+  };
+  mark("#subbadge-world", state.shared ? worldOpen : 0);
+  mark("#subbadge-chars", state.shared ? openIn(state, (k) => k.startsWith("char:")) : 0);
+  for (const c of CHARACTERS) {
+    mark(`#charbadge-${c.id}`, state.shared ? openIn(state, (k) => charOfKey(k) === c.id) : 0);
+    const saved = state.rows.find((r) => r.key === charKey(c.id, "name"))?.summary.split("\n")[0] ?? "";
+    $(`#charname-${c.id}`).textContent = saved;
+  }
+
+  if (sub === "world") {
+    const body = $("#concept-body");
+    keepingFocus(body, () => body.replaceChildren(...(state.shared ? CONCEPT_SECTIONS.map((sec) => card(`concept:${sec.id}`, sec.title, sec.hint, state)) : [])));
+  } else if (sub === "chars") {
+    const body = $("#char-body");
+    const info = CHARACTERS.find((c) => c.id === char) ?? CHARACTERS[0];
+    body.style.setProperty("--acc", info.color);
+    keepingFocus(body, () => body.replaceChildren(...(state.shared ? CHAR_FIELDS.map((f) => card(charKey(info.id, f.id), f.title, f.hint, state, `field-${f.id}`)) : [])));
+  }
 }
 
 function openEditor(key, mode) {

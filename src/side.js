@@ -2,6 +2,7 @@
 
 import { NODES } from "./data.js";
 import { daysBetween } from "./tasks.js";
+import { kindOf } from "./gallery.js";
 
 const $ = (selector) => document.querySelector(selector);
 const el = (tag, className, text) => Object.assign(document.createElement(tag), { className: className ?? "", textContent: text ?? "" });
@@ -95,33 +96,72 @@ const revoke = () => {
   urls = [];
 };
 
+export const IMAGE_ACCEPT = "image/png,image/jpeg,image/webp,image/gif";
+
+// 画像の置き場（イラスト・キャラクターごと）の枠を作る。中身は renderGallery が入れる。
+export function galleryPanel(kind, { title, hint, caption, empty }) {
+  const section = el("section", "panel acc-panel gallery-panel");
+  section.dataset.kind = kind;
+  const list = el("ul", "design-list");
+  list.dataset.kind = kind;
+  const emptyText = el("p", "empty-message design-empty", empty);
+  emptyText.dataset.kind = kind;
+  const form = el("form", "note-form");
+  form.dataset.kind = kind;
+  form.noValidate = true;
+  const field = (label, control) => {
+    const wrap = el("label", "field");
+    wrap.append(el("span", "", label), control);
+    return wrap;
+  };
+  const input = (attrs) => Object.assign(document.createElement("input"), attrs);
+  form.append(
+    field("名前", input({ name: "author", type: "text", maxLength: 12, autocomplete: "off", placeholder: "名無し" })),
+    field("画像", input({ name: "file", type: "file", accept: IMAGE_ACCEPT })),
+    field("一言", input({ name: "caption", type: "text", maxLength: 60, autocomplete: "off", placeholder: caption })),
+  );
+  const submit = el("button", "btn-primary", "アップロード");
+  submit.type = "submit";
+  form.append(submit);
+  const error = el("p", "form-error design-error");
+  error.setAttribute("role", "alert");
+  error.hidden = true;
+  section.append(el("h2", "", title), el("p", "side-hint", hint), list, emptyText, form, error);
+  return section;
+}
+
+// 画像を、置き場（data-kind）ごとに振り分けて並べる
 export function renderGallery(designs) {
   revoke();
-  $("#design-list").replaceChildren(
-    ...designs
-      .slice()
-      .reverse()
-      .map((d) => {
-        const li = el("li", "design");
-        const button = el("button", "design-thumb");
-        button.type = "button";
-        button.dataset.id = d.id;
-        button.setAttribute("aria-label", `デザイン案「${d.caption || "無題"}」を開く`);
-        const img = el("img");
-        if (d.url) img.src = d.url;
-        else {
-          const url = URL.createObjectURL(d.blob);
-          urls.push(url);
-          img.src = url;
-        }
-        img.alt = "";
-        img.loading = "lazy";
-        button.append(img, el("span", "design-caption", d.caption || "（無題）"));
-        li.append(button);
-        return li;
-      }),
-  );
-  $("#design-empty").hidden = designs.length > 0;
+  for (const list of document.querySelectorAll(".design-list[data-kind]")) {
+    const kind = list.dataset.kind;
+    const mine = designs.filter((d) => kindOf(d) === kind);
+    list.replaceChildren(
+      ...mine
+        .slice()
+        .reverse()
+        .map((d) => {
+          const li = el("li", "design");
+          const button = el("button", "design-thumb");
+          button.type = "button";
+          button.dataset.id = d.id;
+          button.setAttribute("aria-label", `画像「${d.caption || "無題"}」を開く`);
+          const img = el("img");
+          if (d.url) img.src = d.url;
+          else {
+            const url = URL.createObjectURL(d.blob);
+            urls.push(url);
+            img.src = url;
+          }
+          img.alt = "";
+          img.loading = "lazy";
+          button.append(img, el("span", "design-caption", d.caption || "（無題）"));
+          li.append(button);
+          return li;
+        }),
+    );
+    for (const empty of document.querySelectorAll(`.design-empty[data-kind="${kind}"]`)) empty.hidden = mine.length > 0;
+  }
 }
 
 let dialogUrl = null;

@@ -2347,3 +2347,148 @@ button:not(:disabled):active {
     order: 2;
   }
 }
+
+/* ====================================================================
+   コンセプト：区分ごとの色（--acc）と、キャラクターのタブ
+   ==================================================================== */
+
+#view-concept {
+  --acc: #d9a441;
+}
+#view-concept[data-area="chars"] {
+  --acc: #e07aa8;
+}
+#view-concept[data-area="illust"] {
+  --acc: #a08cf0;
+}
+#view-concept[data-area="designs"] {
+  --acc: #6fc1d9;
+}
+
+/* 区分の色を、見出しの帯・縁・丸印に反映する */
+.acc-panel {
+  border-color: color-mix(in srgb, var(--acc, var(--line)) 50%, var(--line));
+}
+.acc-panel > h2 {
+  background: color-mix(in srgb, var(--acc, #3a4a48) 24%, var(--bar));
+}
+.acc-panel > h2::before {
+  color: var(--acc, var(--done));
+}
+.acc-panel:hover {
+  background-color: color-mix(in srgb, var(--acc, #1c1d2c) 7%, var(--panel));
+}
+
+.panel-cyan,
+.panel-cyan > h2 {
+  --acc: #6fc1d9;
+}
+.panel-cyan > h2::before {
+  color: var(--acc);
+}
+
+.subtabs {
+  flex-wrap: wrap;
+}
+.subtabs button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.subtabs button[data-sub="world"] { --acc: #d9a441; }
+.subtabs button[data-sub="chars"] { --acc: #e07aa8; }
+.subtabs button[data-sub="illust"] { --acc: #a08cf0; }
+.subtabs button[data-sub="designs"] { --acc: #6fc1d9; }
+.subtabs button[aria-selected="true"] {
+  background: color-mix(in srgb, var(--acc) 18%, var(--bar));
+  box-shadow: inset 0 -4px 0 var(--acc);
+}
+.subtabs .tab-badge {
+  min-width: 18px;
+  height: 18px;
+}
+
+.chartabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 12px;
+}
+.chartabs button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 18px;
+  border: 2px solid var(--line);
+  color: var(--text-sub);
+  background: var(--bg-2);
+  cursor: pointer;
+  clip-path: var(--n1);
+  transition: background-color 0.12s steps(2), transform 0.12s steps(2);
+}
+.chartabs button:hover {
+  color: var(--text);
+  transform: translateY(-2px);
+}
+.chartabs button[aria-selected="true"] {
+  color: var(--text);
+  background: color-mix(in srgb, var(--cc) 22%, var(--bar));
+  box-shadow: inset 0 -4px 0 var(--cc);
+}
+.chartabs button:focus-visible {
+  color: #000;
+  background: var(--text);
+  outline: none;
+}
+.chartabs button[data-char="main"] { --cc: #5fd39a; }
+.chartabs button[data-char="friend"] { --cc: #6fb5ff; }
+.chartabs button[data-char="a"] { --cc: #e0707a; }
+.chartabs button[data-char="captain"] { --cc: #e0b050; }
+
+.char-dot {
+  width: 12px;
+  height: 12px;
+  background: var(--cc);
+  clip-path: var(--c6);
+}
+.char-name {
+  max-width: 10em;
+  overflow: hidden;
+  color: var(--cc);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.char-name:empty {
+  display: none;
+}
+
+.char-body {
+  margin-top: 4px;
+}
+
+/* 画像の置き場：キャラクターの色で */
+#char-galleries {
+  margin-bottom: 4px;
+}
+
+@container (min-width: 1000px) {
+  .char-body .field-look,
+  .char-body .field-personality {
+    grid-column: span 1;
+  }
+  #concept-illust .design-list,
+  #char-galleries .design-list {
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    max-height: none;
+  }
+}
+
+/* 画像のアップロード欄は、広い画面では1行にまとめる */
+@container (min-width: 800px) {
+  .gallery-panel .note-form,
+  #design-form {
+    grid-template-columns: 150px minmax(0, 1.2fr) minmax(0, 1fr) auto;
+    align-items: end;
+  }
+}
