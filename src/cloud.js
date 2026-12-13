@@ -98,12 +98,13 @@ export async function connectCloud() {
       return check(await client.from("story").select("*"));
     },
     saveStory: (row) => enqueue(async () => check(await client.from("story").upsert({ ...row, updated_at: new Date().toISOString() }))),
+    removeStory: (key) => enqueue(async () => check(await client.from("story").delete().eq("key", key))),
     async listProposals() {
       await queue;
       return check(await client.from("story_proposals").select("*").order("created_at", { ascending: true }));
     },
     addProposal: (p) => enqueue(async () => check(await client.from("story_proposals").insert(p))),
-    decideProposal: (id, status) => enqueue(async () => check(await client.from("story_proposals").update({ status, decided_at: new Date().toISOString() }).eq("id", id))),
+    decideProposal: (id, status) => enqueue(async () => check(await client.from("story_proposals").update({ status, decided_at: status === "open" ? null : new Date().toISOString() }).eq("id", id))),
     removeProposal: (id) => enqueue(async () => check(await client.from("story_proposals").delete().eq("id", id))),
 
     // ---- デザイン案 ----

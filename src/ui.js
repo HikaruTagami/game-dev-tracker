@@ -230,3 +230,12 @@ export function showToast(message, { actionLabel, onAction } = {}) {
   area.replaceChildren(toast);
   toastTimer = setTimeout(() => area.replaceChildren(), actionLabel ? 6000 : 3500);
 }
+
+// タブの右に出る小さな数（新着メッセージ・検討中の変更案）。増えたときだけ動かす。
+export function setBadge(selector, count) {
+  const badge = $(selector);
+  const text = count > 99 ? "99+" : String(count);
+  if (badge.textContent !== text && count > Number(badge.textContent || 0)) replay(badge, "pop");
+  badge.textContent = text;
+  badge.hidden = count === 0;
+}

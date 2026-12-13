@@ -72,3 +72,7 @@ export function addNote(notes, author, text, now = new Date(), pinned = false) {
 }
 
 export const deleteNote = (notes, id) => notes.filter((n) => n.id !== id);
+
+// 削除したメッセージを、元の時刻の位置へ戻す
+export const restoreNote = (notes, note) =>
+  notes.some((n) => n.id === note.id) ? notes : trimNotes([...notes, note].sort((a, b) => a.at.localeCompare(b.at)));
