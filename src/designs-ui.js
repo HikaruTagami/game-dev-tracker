@@ -67,7 +67,9 @@ export function initDesigns() {
       channel?.postMessage("designs");
       showToast("画像を追加しました");
     } catch (e) {
-      setError(e?.message?.includes("画像") || e?.message?.includes("まで") ? e.message : "画像を保存できませんでした。");
+      const known = e?.message?.includes("画像") || e?.message?.includes("まで");
+      if (!known) console.error(e);
+      setError(known ? e.message : "画像を保存できませんでした。");
     } finally {
       submit.disabled = false;
     }

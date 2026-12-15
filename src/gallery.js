@@ -40,11 +40,12 @@ export const removeDesign = (id) => run("readwrite", (s) => s.delete(id));
 
 export const cleanCaption = (text) => String(text ?? "").replace(/\s+/g, " ").trim().slice(0, CAPTION_MAX);
 
-// 画像の置き場所（種類）は、IDの先頭に入れる。例：illust~d-…（先頭がないものは「デザイン案」）
-export const kindOf = (design) => (design.id.includes("~") ? design.id.split("~")[0] : "idea");
+// 画像の置き場所（種類）は、IDの先頭に入れる。例：illust_d-…（先頭がないものは「デザイン案」）
+// 区切りは、保存先（Supabase Storage）のファイル名に使える「_」。以前の「~」も読めるようにしてある。
+export const kindOf = (design) => design.id.match(/^([a-z0-9-]+)[_~]d-/)?.[1] ?? "idea";
 
 export const newDesign = (blob, caption, author, now = new Date(), kind = "idea") => ({
-  id: `${kind === "idea" ? "" : `${kind}~`}d-${now.getTime()}-${Math.random().toString(36).slice(2, 6)}`,
+  id: `${kind === "idea" ? "" : `${kind}_`}d-${now.getTime()}-${Math.random().toString(36).slice(2, 6)}`,
   caption: cleanCaption(caption),
   author: String(author ?? "").trim().slice(0, 12) || "名無し",
   at: now.toISOString(),
