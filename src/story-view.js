@@ -3,6 +3,8 @@
 
 import { CHARACTERS, CHAR_FIELDS, CHAPTERS, CONCEPT_SECTIONS, charKey, charOfKey, fieldMeta, isConceptKey, isStoryKey, AUTHOR_MAX, PENDING_MAX, REASON_MAX, SUMMARY_MAX, chapterKey, conceptKey, currentText, hasPending, openCount, proposalsFor, sceneKey, splitLines, validateStoryInput } from "./story.js";
 
+import { galleryPanel, renderGallery } from "./side.js";
+
 const $ = (selector) => document.querySelector(selector);
 const el = (tag, className, text) => Object.assign(document.createElement(tag), { className: className ?? "", textContent: text ?? "" });
 
@@ -140,6 +142,19 @@ function keepingFocus(container, build) {
 const countBadge = (heading, n) => n && heading.append(" ", el("span", "count", `変更案 ${n}`));
 const openFor = (state, key) => openCount(state.proposals.filter((p) => p.key === key));
 
+// 章ごとのストーリーボード置き場。作り直しても入力中の内容が消えないよう、1度作った枠を使い回す。
+const boardPanels = new Map();
+const boardPanel = (index, chapterName) => {
+  const kind = `board-${index + 1}`;
+  if (!boardPanels.has(kind)) {
+    const panel = galleryPanel(kind, { title: "ストーリーボード", hint: `「${chapterName}」の絵コンテです。コマの順に1枚ずつアップロードしてください（古い順に並びます）。押すと大きく表示します。`, caption: "例：1 墜落直後、暗い船内", empty: "まだストーリーボードはありません。" });
+    panel.classList.add("board-panel");
+    panel.querySelector("h2").replaceWith(el("h3", "", "ストーリーボード")); // 章の見出し(h2)の下なので h3
+    boardPanels.set(kind, panel);
+  }
+  return boardPanels.get(kind);
+};
+
 export function renderStory() {
   if (!api) return;
   const state = api.state();
@@ -157,7 +172,7 @@ export function renderStory() {
         const section = el("section", "panel story-chapter");
         const head = el("h2", "", chapter.name);
         countBadge(head, openFor(state, chapterKey(chapter.name)));
-        section.append(head, renderItem(chapterKey(chapter.name), state));
+        section.append(head, renderItem(chapterKey(chapter.name), state), boardPanel(CHAPTERS.indexOf(chapter), chapter.name));
         for (const node of chapter.nodes) {
           const scene = el("article", "story-scene");
           const title = el("h3", "", `場面${node.id}　${node.title}`);
@@ -169,6 +184,7 @@ export function renderStory() {
       }),
     ),
   );
+  renderGallery(state.designs);
 }
 
 // コンセプトタブ：世界観のカードと、キャラクターごとの欄

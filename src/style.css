@@ -2765,3 +2765,28 @@ button:not(:disabled):active {
   padding-top: 10px;
   border-top: 2px dashed var(--line);
 }
+
+/* ストーリーボード（ストーリータブの各章） */
+.board-panel {
+  margin-top: 16px;
+  --acc: #d9a441;
+}
+
+.board-panel .design-list {
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  max-height: none;
+}
+
+.board-panel .design-thumb img {
+  aspect-ratio: 16 / 9;
+}
+
+.board-panel .note-form {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: end;
+}
+
+.board-panel .note-form .field:nth-child(3),
+.board-panel .note-form button {
+  grid-column: 1 / -1;
+}

@@ -50,7 +50,7 @@ function putRow(key, row) {
 
 export function initStoryTab() {
   initStory({
-    state: () => ({ concept: getRoute(), shared: !!app.session, rows: app.storyRows, proposals: app.proposals, owner: app.owner, userId: app.session?.user.id, author: loadAuthor() }),
+    state: () => ({ concept: getRoute(), shared: !!app.session, rows: app.storyRows, proposals: app.proposals, owner: app.owner, designs: app.designs, userId: app.session?.user.id, author: loadAuthor() }),
     // 作者が本文を直接書き換える（直前の状態に戻せる）
     save(key, data) {
       const before = app.storyRows.find((r) => r.key === key);

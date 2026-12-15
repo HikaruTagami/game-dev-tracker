@@ -3,7 +3,7 @@
 import { NODES } from "./data.js";
 import { daysBetween } from "./tasks.js";
 import { kindOf } from "./gallery.js";
-import { isPin } from "./notes.js";
+import { isPin, loadAuthor } from "./notes.js";
 
 const $ = (selector) => document.querySelector(selector);
 const el = (tag, className, text) => Object.assign(document.createElement(tag), { className: className ?? "", textContent: text ?? "" });
@@ -147,7 +147,7 @@ export function galleryPanel(kind, { title, hint, caption, empty }) {
   };
   const input = (attrs) => Object.assign(document.createElement("input"), attrs);
   form.append(
-    field("名前", input({ name: "author", type: "text", maxLength: 12, autocomplete: "off", placeholder: "名無し" })),
+    field("名前", input({ name: "author", type: "text", maxLength: 12, autocomplete: "off", placeholder: "名無し", value: loadAuthor() })),
     field("画像", input({ name: "file", type: "file", accept: IMAGE_ACCEPT })),
     field("一言", input({ name: "caption", type: "text", maxLength: 60, autocomplete: "off", placeholder: caption })),
   );
@@ -167,11 +167,9 @@ export function renderGallery(designs) {
   for (const list of document.querySelectorAll(".design-list[data-kind]")) {
     const kind = list.dataset.kind;
     const mine = designs.filter((d) => kindOf(d) === kind);
+    // ストーリーボードはコマの順（古い順）、そのほかは新しい順
     list.replaceChildren(
-      ...mine
-        .slice()
-        .reverse()
-        .map((d) => {
+      ...(kind.startsWith("board-") ? mine : mine.slice().reverse()).map((d) => {
           const li = el("li", "design");
           const button = el("button", "design-thumb");
           button.type = "button";

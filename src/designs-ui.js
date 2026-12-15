@@ -33,7 +33,11 @@ export function initDesigns() {
   }
   for (const input of document.querySelectorAll("#view-concept form[data-kind] [name=author]")) input.value = loadAuthor();
 
-  $("#view-concept").addEventListener("submit", async (event) => {
+  // コンセプト・ストーリーの両タブで、アップロードと画像を開く操作を受け付ける
+  const roots = [$("#view-concept"), $("#view-story")];
+  const onRoots = (type, handler) => roots.forEach((root) => root.addEventListener(type, handler));
+
+  onRoots("submit", async (event) => {
     const form = event.target.closest("form[data-kind]");
     if (!form) return;
     event.preventDefault();
@@ -69,7 +73,7 @@ export function initDesigns() {
     }
   });
 
-  $("#view-concept").addEventListener("click", (event) => {
+  onRoots("click", (event) => {
     const id = event.target.closest(".design-thumb")?.dataset.id;
     const design = app.designs.find((d) => d.id === id);
     if (design) openDesign(design);
